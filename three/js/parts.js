@@ -81,6 +81,11 @@ export function led(parent, x, y, color) {
   cap.style.setProperty("--zc", 7 + bodyH);
   return w;
 }
+/* the dark line around the foot of a capacitor's can */
+function capRing(w, d, z) {
+  const D = d + 3;
+  div("cap-ring", w, { left: -D / 2, top: -D / 2, width: D, height: D, transform: `translateZ(${z}px)` });
+}
 export function capacitor(parent, x, y) {
   const w = part(parent, x, y);
   w.classList.add("capc");
@@ -88,6 +93,7 @@ export function capacitor(parent, x, y) {
   cyl(w, 0, 0, 48, 13, "cbody", 5);
   cyl(w, 0, 0, 44, 3, "cgroove", 18, { noTop: true, noBot: true });
   const m = cyl(w, 0, 0, 48, 46, "cbody cmain", 21);
+  capRing(w, 48, 21);
   m.t.innerHTML =
     '<div class="cap-face"><svg class="cap-x" viewBox="0 0 40 40"><path d="M20 3V37M3 20H37" stroke="#4f8fd6" stroke-width="5" stroke-linecap="round"/></svg></div>';
 }
@@ -186,6 +192,7 @@ export function eCap(parent, cx, cy, d) {
   cyl(w, 0, 0, d, d * 0.22, "cbody", 1);
   cyl(w, 0, 0, d - 3, 2, "cgroove", 1 + d * 0.22, { noTop: true, noBot: true });
   const m = cyl(w, 0, 0, d, d * 0.8, "cbody cmain", 3 + d * 0.22);
+  capRing(w, d, 3 + d * 0.22);
   m.t.innerHTML =
     '<div class="cap-face" style="inset:3px"><svg class="cap-x" viewBox="0 0 40 40"><path d="M20 3V37M3 20H37" stroke="#4f8fd6" stroke-width="5" stroke-linecap="round"/></svg></div>';
 }

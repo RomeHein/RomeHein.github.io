@@ -104,7 +104,6 @@ export const cylMaterial = (u, pages) =>
         bool flat_ = iMisc.w > 1.5; // glass: only its outline, a card across its axis
         vAway = vBody > 0.5 && !flat_ ? -n.z : 0.0;
         float across = 0.5 + 0.5 * dot(n, w);
-        vUv = mix(iUvA.xy, iUvA.zw, vec2(across, 1.0 - position.z));
         vRect = iUvA;
         vPage = iMisc.z;
         vTop = iTop;
@@ -118,6 +117,9 @@ export const cylMaterial = (u, pages) =>
           vAway = dot(normal.xy, vec2(-s.y, s.x)); // one of its two sheets
         }
         p.xy = 0.5 + (p.xy - 0.5) * mix(1.0, flat_ ? iMisc.w - 2.0 : iMisc.w, p.z);
+        // …and along its axis as a card standing in the middle of it would be: what is near its top goes under the lid
+        vec2 up = (mat3(modelViewMatrix) * turn(vec3(0.0, 0.0, 1.0))).xy, off = (mat3(modelViewMatrix) * turn(vec3(p.xy - 0.5, 0.0))).xy;
+        vUv = mix(iUvA.xy, iUvA.zw, vec2(across, 1.0 - p.z - dot(off, up) / max(dot(up, up), 1e-4)));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(place(p), 1.0);
       }`,
     fragmentShader: /* glsl */ `

@@ -7,6 +7,7 @@ import { cascade, sub } from "./style.js";
 import { css, rgba, len, shadows, split, font, FONTS } from "./css.js";
 import { transform } from "./mat.js";
 import { TRACK } from "./part.js";
+import { polyline, pointAt } from "./trails.js";
 
 const DOWN = ["fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeDasharray", "color", "fontSize", "fontFamily", "fontWeight", "letterSpacing", "textAnchor", "visibility"], // what children inherit
   START = { fill: "#000", stroke: "none", strokeWidth: 1, strokeLinecap: "butt", strokeLinejoin: "miter", fontSize: 12, fontWeight: 400, textAnchor: "start" },
@@ -149,14 +150,17 @@ function paintOf(ctx, v, n, s, root) {
   }
   return f;
 }
-/* drop-shadow() filters as canvas shadows: [{ x, y, blur, color }] */
-export function dropShadows(filter) {
+/* drop-shadow() filters as canvas shadows: [{ x, y, blur, color }]; `ink` is what currentColor stands for */
+export function dropShadows(filter, ink) {
   if (!filter || filter === "none") return [];
   return split(filter, " ")
     .filter(f => f.startsWith("drop-shadow("))
     .map(f => shadows(f.slice(12, -1))[0])
+    .map(s => (ink && /^currentcolor$/i.test(s.color) ? { ...s, color: ink } : s))
     .filter(s => rgba(s.color)[3] > 0 && (s.blur || s.x || s.y));
 }
+/* is there anything to paint in it? (paths that carry light are not painted: trails.js) */
+export const inked = p => p.kids.some(k => k.kind !== TRACK && !/^(#text|defs|title|clippath)$/i.test(k.tag) && (k.tag !== "g" || inked(k)));
 
 function draw(ctx, n, up, root, k, glow) {
   if (n.kind === TRACK || n.tag === "defs" || n.tag === "clippath" || n.tag === "clipPath" || n.tag === "#text" || n.tag === "title") return;
@@ -164,7 +168,7 @@ function draw(ctx, n, up, root, k, glow) {
   if (s.display === "none" || s.visibility === "hidden" || +s.opacity === 0) return;
   const tf = n.attrs && n.attrs.transform,
     own = s.transform && s.transform !== "none" ? transform(s.transform, 0, 0) : null,
-    shade = dropShadows(s.filter);
+    shade = dropShadows(s.filter, s.color || "#fff");
   if (shade.length) glow = [...(glow || []), ...shade];
   ctx.save();
   if (tf) {
@@ -249,8 +253,10 @@ function word(ctx, n, s, root, k, glow) {
     fam = (s.fontFamily || "body").replace(/^var\(--f-(\w+)\)$/, (_, f) => FONTS[f]),
     f = font(`${s.fontWeight} ${size}px ${fam}`),
     ls = s.letterSpacing ? (String(s.letterSpacing).endsWith("em") ? parseFloat(s.letterSpacing) * size : parseFloat(s.letterSpacing)) : 0,
-    str = n.textContent;
+    str = n.textContent,
+    along = n.kids.find(q => q.tag === "textpath");
   ctx.font = f.css;
+  if (along) return onPath(ctx, byId(root, along.attrs.href.slice(1)), str, ls, paintOf(ctx, s.fill, n, s, root));
   if ("letterSpacing" in ctx) ctx.letterSpacing = ls + "px";
   const w = ctx.measureText(str).width,
     x = num(n, "x") - (s.textAnchor === "middle" ? w / 2 : s.textAnchor === "end" ? w : 0),
@@ -271,6 +277,26 @@ function word(ctx, n, s, root, k, glow) {
   shine(ctx, glow, k, ink);
   ink();
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+}
+/* letters along a path (<textPath>), each one turned the way the path goes */
+function onPath(ctx, path, str, ls, fill) {
+  const { len: L } = polyline(path.attrs.d);
+  let s = 0;
+  ctx.fillStyle = fill;
+  for (const ch of str) {
+    const w = ctx.measureText(ch).width,
+      m = s + w / 2;
+    if (m > L) return;
+    const a = pointAt(path.attrs.d, Math.max(0, m - 0.5)),
+      b = pointAt(path.attrs.d, Math.min(L, m + 0.5)),
+      p = pointAt(path.attrs.d, m);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+    ctx.fillText(ch, -w / 2, 0);
+    ctx.restore();
+    s += w + ls;
+  }
 }
 /* the numbers of a viewBox */
 export const viewBox = p => {
@@ -293,7 +319,7 @@ export function paintSvg(ctx, p, w, h, k) {
   for (const a in p.attrs) if (ATTR[a]) up[ATTR[a]] = p.attrs[a];
   for (const a of DOWN) if (cs[a] !== undefined && (a !== "fontSize" || !p.attrs || !p.attrs["font-size"])) up[a] = cs[a];
   up.opacity = undefined;
-  const glow = dropShadows(cs.filter);
+  const glow = dropShadows(cs.filter, cs.color);
   for (const c of p.kids) draw(ctx, c, up, p, k, glow.length ? glow : null);
   ctx.restore();
 }

@@ -20,7 +20,7 @@ export const STYLE = 1, // its rules, its own style or what it inherits
   LOOK = 4, // what is painted on it
   SHOW = 8; // how it shows: a mix of two paints, a scrolled pattern
 export const changed = { style: [], moved: [], look: [], show: [] }; // the parts concerned; stage.js empties the lists each frame
-export const quick = { transform: () => false, opacity: () => false, dash: () => false, animate: () => null }; // the short ways, without the rules (layout.js, motion.js)
+export const quick = { transform: () => false, opacity: () => false, scroll: () => false, dash: () => false, animate: () => null }; // the short ways, without the rules (layout.js, motion.js)
 
 const FLOW_TAGS = new Set(["#text", "span", "b", "i", "em", "small", "strong", "br", "a", "svg", "p", "h3"]);
 let serial = 0;
@@ -160,6 +160,7 @@ export class Part {
     // what the animations change every frame goes straight to the instance
     if (this.cs && v !== undefined) {
       if (k === "strokeDashoffset" && this.kind === TRACK) return quick.dash(this, parseFloat(v));
+      if (k === "backgroundPosition" && quick.scroll(this, v)) return;
       if (!this.cs.transition) {
         if (k === "transform" && quick.transform(this, v)) return;
         if (k === "opacity" && quick.opacity(this, +v)) return;

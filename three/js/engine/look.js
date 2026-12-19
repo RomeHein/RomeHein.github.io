@@ -9,7 +9,7 @@ import { cascade, sub } from "./style.js";
 import { background, border, bleedOf, clipTo, css, len, outline, radii, rgba, shadows, split, text as word, boxShadows, canvas } from "./css.js";
 import { transform } from "./mat.js";
 import { fontOf } from "./layout.js";
-import { dropShadows, paintSvg, svgKey } from "./svg.js";
+import { dropShadows, inked, paintSvg, svgKey } from "./svg.js";
 
 const PAINT = ["background", "boxShadow", "border", "borderBottom", "borderRadius", "clipPath", "maskImage"];
 const cc = (v, color) => (typeof v === "string" && /currentcolor/i.test(v) ? v.replace(/currentcolor/gi, color) : v);
@@ -36,6 +36,7 @@ function backgroundOf(s) {
 function paintOf(s) {
   const o = {};
   for (const k of PAINT) if (s[k] && s[k] !== "none") o[k] = cc(s[k], s.color);
+  for (const k of ["border", "borderBottom"]) if (o[k] && /^[\d.]+px \w+$/.test(o[k])) o[k] += " " + s.color; // no colour: the text's
   const b = backgroundOf(s);
   if (b && b !== "transparent") o.background = b;
   else delete o.background;
@@ -98,14 +99,43 @@ function inner(ctx, p, k) {
     ctx.translate(-ox, -oy);
   }
   if (s.opacity !== undefined && s.opacity !== "") ctx.globalAlpha *= len(s.opacity, 1);
-  surface(ctx, o, p.w, p.h, k);
-  if (/hidden|clip/.test(s.overflow || "")) {
-    const c = new Path2D();
-    outline(c, 0, 0, p.w, p.h, radii(o.borderRadius, p.w, p.h));
-    ctx.clip(c);
-  }
-  content(ctx, p, k);
+  const glow = p.tag === "svg" ? [] : dropShadows(s.filter, s.color),
+    all = c => {
+      surface(c, o, p.w, p.h, k);
+      if (/hidden|clip/.test(s.overflow || "")) {
+        const q = new Path2D();
+        outline(q, 0, 0, p.w, p.h, radii(o.borderRadius, p.w, p.h));
+        c.clip(q);
+      }
+      content(c, p, k);
+    };
+  if (glow.length || o.maskImage) apart(ctx, p.w, p.h, bleedOf(o.boxShadow, false) + 2, k, glow, o.maskImage, all);
+  else all(ctx);
   ctx.restore();
+}
+/* something painted apart, for what can only be done to all of it at once: its glow, or what a mask leaves of it */
+function apart(ctx, w, h, b, k, glow, mask, paint) {
+  const c = canvas((w + 2 * b) * k, (h + 2 * b) * k),
+    g = c.getContext("2d");
+  g.scale(k, k);
+  g.translate(b, b);
+  g.save();
+  paint(g);
+  g.restore();
+  if (mask) {
+    g.globalCompositeOperation = "destination-in";
+    background(g, mask, w, h, k, rect(w, h));
+  }
+  for (const q of glow) {
+    ctx.save();
+    ctx.shadowColor = css(rgba(q.color));
+    ctx.shadowBlur = q.blur * 2 * k; // (a deviation: see svg.js)
+    ctx.shadowOffsetX = q.x * k;
+    ctx.shadowOffsetY = q.y * k;
+    ctx.drawImage(c, -b, -b, c.width / k, c.height / k);
+    ctx.restore();
+  }
+  if (!glow.length) ctx.drawImage(c, -b, -b, c.width / k, c.height / k);
 }
 /* where a part turns around */
 export function origin(p) {
@@ -133,8 +163,8 @@ function surface(ctx, o, w, h, k) {
 export function lookOf(p, over = null) {
   const s = over ? Object.assign(Object.create(p.cs), over) : p.cs,
     o = paintOf(s),
-    inside = p.tag === "svg" || (p.lines && p.lines.length) || within(p).length > 0,
-    glow = dropShadows(s.filter);
+    inside = p.tag === "svg" ? inked(p) : (p.lines && p.lines.length) || within(p).length > 0,
+    glow = dropShadows(s.filter, s.color);
   if (!inside && !paints(o)) return null;
   // one plain colour, square corners
   if (!inside && plain(o.background) && !o.boxShadow && !o.border && !o.borderBottom && !o.borderRadius && !o.clipPath && !o.maskImage && !glow.length) {
@@ -178,7 +208,7 @@ export function lookOf(p, over = null) {
     h: h + (extra ? extra[1] : 0),
     paint(ctx, k) {
       if (extra) return background(ctx, o.background, w + extra[0], h + extra[1], k, rect(w + extra[0], h + extra[1]));
-      const all = () => {
+      const all = ctx => {
         surface(ctx, o, w, h, k);
         if (/hidden|clip/.test(s.overflow || "") && within(p).length) {
           const c = new Path2D();
@@ -188,26 +218,8 @@ export function lookOf(p, over = null) {
         content(ctx, p, k, over ? s : null);
       };
       ctx.save();
-      if (glow.length && p.tag !== "svg") {
-        // the glow of everything on it, from a picture of it
-        const c = canvas((w + 2 * bleed) * k, (h + 2 * bleed) * k),
-          g = c.getContext("2d");
-        g.scale(k, k);
-        g.translate(bleed, bleed);
-        const keep = ctx;
-        ctx = g;
-        all();
-        ctx = keep;
-        ctx.save();
-        for (const q of glow) {
-          ctx.shadowColor = css(rgba(cc(q.color, s.color)));
-          ctx.shadowBlur = q.blur * 2 * k;
-          ctx.shadowOffsetX = q.x * k;
-          ctx.shadowOffsetY = q.y * k;
-          ctx.drawImage(c, -bleed, -bleed, w + 2 * bleed, h + 2 * bleed);
-        }
-        ctx.restore();
-      } else all();
+      if (glow.length && p.tag !== "svg") apart(ctx, w, h, bleed, k, glow, null, all);
+      else all(ctx);
       ctx.restore();
       if (o.maskImage) {
         // keep what the mask shows

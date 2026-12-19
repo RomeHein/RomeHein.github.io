@@ -7,9 +7,10 @@
 import * as THREE from "three";
 import { canvas } from "./css.js";
 
-const SIZE = 2048,
-  GAP = 2, // clear pixels between slots
+const GAP = 2, // clear pixels between slots
   KEEP = 6; // pictures kept per size once nobody shows them
+/* a page's side: room for four surfaces the size of a face */
+const sizeFor = k => Math.max(2048, Math.ceil((2 * (596 * k + GAP)) / 64) * 64);
 export const MAX_PAGES = 8;
 
 function texture(image) {
@@ -25,6 +26,7 @@ const BLANK = texture(canvas(1, 1));
 export class Atlas {
   constructor(k) {
     this.k = k; // pixels per CSS pixel
+    this.size = sizeFor(k);
     this.pages = [];
     this.uniforms = {};
     for (let i = 0; i < MAX_PAGES; i++) this.uniforms["uP" + i] = { value: BLANK };
@@ -34,7 +36,7 @@ export class Atlas {
   }
   page(w, h) {
     if (this.pages.length >= MAX_PAGES) return null;
-    const c = canvas(Math.max(SIZE, w), Math.max(SIZE, h)),
+    const c = canvas(Math.max(this.size, w), Math.max(this.size, h)),
       p = { index: this.pages.length, w: c.width, h: c.height, canvas: c, texture: texture(c), shelves: [], y: 0, fresh: true };
     this.pages.push(p);
     this.uniforms["uP" + p.index].value = p.texture;

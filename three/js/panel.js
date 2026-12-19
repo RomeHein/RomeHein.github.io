@@ -9,7 +9,7 @@ import { MOB_UI, mobClose, mobOpenApp } from "./faces/mobile.js";
 import { select } from "./main.js";
 
 /* content.js names the images from the site's root, wherever this page is served from */
-for (const map of [MOB_IMG, EXP_IMG]) for (const k in map) map[k] = new URL("../../" + map[k], import.meta.url).href;
+for (const map of [MOB_IMG, EXP_IMG, AI_SHOT]) for (const k in map) map[k] = new URL("../../" + map[k], import.meta.url).href;
 
 const $ = s => document.querySelector(s);
 function make(cls, parent, tag = "div") {

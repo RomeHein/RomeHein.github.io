@@ -61,7 +61,7 @@ export function pointAt(d, s) {
   return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t };
 }
 
-const ROWS = 3; // texels per path
+const ROWS = 4; // texels per path
 const material = (u, tex) =>
   new THREE.ShaderMaterial({
     uniforms: { ...SHARED, ...u, uState: tex },
@@ -70,12 +70,13 @@ const material = (u, tex) =>
       attribute float aId;
       uniform sampler2D uState;
       varying vec2 vAt;
-      flat varying vec4 vColor, vDash, vGlow;
+      flat varying vec4 vColor, vDash, vGlow, vHalo;
       void main() {
         int i = int(aId);
         vColor = texelFetch(uState, ivec2(0, i), 0); // colour, opacity
         vDash = texelFetch(uState, ivec2(1, i), 0); // on, period, offset, half the width
         vGlow = texelFetch(uState, ivec2(2, i), 0); // glows, length, rank
+        vHalo = texelFetch(uState, ivec2(3, i), 0); // the glow's colour, opacity
         vAt = aAlong;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position.z -= (vGlow.w + 1.5) * ${BIAS} * gl_Position.w;
@@ -84,7 +85,7 @@ const material = (u, tex) =>
     fragmentShader: /* glsl */ `
       ${PAGE}
       varying vec2 vAt;
-      flat varying vec4 vColor, vDash, vGlow;
+      flat varying vec4 vColor, vDash, vGlow, vHalo;
       float erf(float x) { float a = abs(x), t = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108))); t *= t; return sign(x) * (1.0 - 1.0 / (t * t)); }
       // a bar from a to b, blurred: how much of it reaches x
       float bar(float x, float a, float b, float s) { float k = 0.70711 / s; return 0.5 * (erf((x - a) * k) - erf((x - b) * k)); }
@@ -101,9 +102,10 @@ const material = (u, tex) =>
         if (g1 > 0.0) g1 *= bar(y, -hw, hw, vGlow.x);
         if (g2 > 0.0) g2 *= bar(y, -hw, hw, vGlow.y);
         float e = fwidth(vAt.y) * 0.7 + 1e-4, core = 1.0 - smoothstep(hw - e, hw + e, d), glow = 1.0 - (1.0 - g1) * (1.0 - g2);
-        float a = (core + glow * (1.0 - core)) * vColor.a;
+        glow *= vHalo.a * (1.0 - core);
+        float a = (core + glow) * vColor.a;
         if (a <= 0.003) discard;
-        gl_FragColor = vec4(mix(pageBg(), vColor.rgb, seen()) * a, a);
+        gl_FragColor = vec4(mix(pageBg(), (vColor.rgb * core + vHalo.rgb * glow) / (core + glow), seen()) * a, a);
       }`,
     side: THREE.DoubleSide,
     ...OVER,
@@ -209,6 +211,7 @@ export class Trails {
     f[o + 9] = p.glows[1] || 0;
     f[o + 10] = L;
     f[o + 11] = p.drawing.rank || 0;
+    f.set(p.halo, o + 12);
     this.dirty = true;
   }
   send() {
@@ -228,12 +231,13 @@ export function trackLook(p) {
   const s = p.cs,
     at = p.attrs || {},
     glows = [];
-  for (let q = p; q && q.tag !== "svg"; q = q.parent) if (q.cs && q.cs.filter) glows.push(...dropShadows(q.cs.filter));
+  for (let q = p; q; q = q.tag === "svg" ? null : q.parent) if (q.cs && q.cs.filter) glows.push(...dropShadows(q.cs.filter));
   const was = p.hw,
     ink = s.stroke || at.stroke || "none";
   p.ink = ink === "none" ? [0, 0, 0, 0] : rgba(/currentcolor/i.test(ink) ? s.color : ink);
   p.hw = len(s.strokeWidth ?? at["stroke-width"] ?? 1) / 2;
   p.glows = glows.slice(0, 2).map(g => g.blur);
+  p.halo = glows.length && !/currentcolor/i.test(glows[0].color) ? rgba(glows[0].color) : [...p.ink.slice(0, 3), 1]; // currentColor: the ink's
   const d = s.strokeDasharray ?? at["stroke-dasharray"],
     v = d && d !== "none" ? String(d).match(NUM).map(Number) : null;
   p.dash = v && [v[0], v[1] ?? v[0]];

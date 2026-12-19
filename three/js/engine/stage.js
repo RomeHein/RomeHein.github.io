@@ -312,7 +312,7 @@ export class Stage {
     }
     const c = ["--t", "--sd", "--sl"].map(k => (p.vars[k] ? rgba(p.vars[k]) : CLEAR)),
       top = p.top && p.top.cs ? plainOf(p.top) : null,
-      glass = c.some(x => x[3] > 0 && x[3] < 0.996) || (!!top && top[3] < 0.996 && top[3] > 0);
+      glass = c.some(x => x[3] > 0 && x[3] < 0.996) || (!!top && top[3] < 0.996 && top[3] > 0) || c.every(x => !x[3]);
     if (top && top[3]) c[0] = top;
     else if (top) c[0] = c[0][3] ? c[0] : c[1];
     if (glass !== !!p.glass) {
@@ -403,8 +403,9 @@ export class Stage {
       if (s) {
         b.f[o] = (s.x + 0.5) / s.page.w;
         b.f[o + 1] = (s.y + 0.5) / s.page.h;
-        b.f[o + 2] = (s.x + s.w - 0.5) / s.page.w;
-        b.f[o + 3] = (s.y + s.h - 0.5) / s.page.h;
+        // (whole pixels only: the last ones go on under the can's foot)
+        b.f[o + 2] = (s.x + Math.max(1, Math.floor(s.lw * s.k)) - 0.5) / s.page.w;
+        b.f[o + 3] = (s.y + Math.max(1, Math.floor(s.lh * s.k)) - 0.5) / s.page.h;
       }
       b.f[o + 4] = a;
       b.f[o + 5] = p.bright;
@@ -532,7 +533,8 @@ export class Stage {
   /* the surfaces in the order they are painted, each with its rank on its plane.
      Custom properties the rules may set, handed down like any other: --dims: 1 (takes the face's luminance), --adds: 1
      (its light adds up), --faces: 1, 2 or 3 (turns to the viewer: around its x axis, around the axis out of its plane, fully),
-     --pass: n (drawn after the lower ones, whatever its place), --flat: 1 (a cylinder of glass: its outline only) */
+     --pass: n (drawn after the lower ones, whatever its place), --flat: 1 (a cylinder of glass: its outline only),
+     --k: n (painted at n times the screen's resolution), --tile: "x y" (a pattern that scrolls: layout.js) */
   sort() {
     this.relist = false;
     const list = [],

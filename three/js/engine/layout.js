@@ -7,7 +7,7 @@
    on the layer it sits in.
    ===================================================================== */
 import { cascade, sub } from "./style.js";
-import { len, split, font, FONTS, canvas } from "./css.js";
+import { len, split, FONTS, canvas } from "./css.js";
 import { transform } from "./mat.js";
 import { Part, FLAT, TRACK, STYLE, MOVED, LOOK, SHOW, changed, quick, isFlowTag } from "./part.js";
 import { restyled } from "./motion.js";
@@ -82,6 +82,7 @@ export function styleAll() {
     for (const p of list) p.deep = depth(p);
     list.sort((a, b) => a.deep - b.deep);
     for (const p of list) if (p.todo & STYLE) restyle(p);
+    flowAll();
   }
 }
 const depth = p => {
@@ -94,6 +95,7 @@ export function settle(p) {
   let top = null;
   for (let q = p; q; q = q.parent) if (q.todo & STYLE) top = q;
   if (top) restyle(top);
+  flowAll();
 }
 function restyle(p) {
   p.todo &= ~STYLE;
@@ -121,7 +123,8 @@ function restyle(p) {
     }
     return;
   }
-  // its own instance, or painted on its parent's? On its own when it stands out of its parent's plane, or moves
+  // its own instance, or painted on its parent's? On its own when it stands out of its parent's plane, moves, or is
+  // above the light of the side it is on
   const abs = cs.position === "absolute" || cs.position === "fixed",
     was3 = p.layer;
   p.isBody = !!p.parent && p.parent.body === p;
@@ -132,10 +135,16 @@ function restyle(p) {
     p.kind !== FLAT ||
     !!p.canvas ||
     !!p.tracks ||
-    (!P.isBody && (solid3(cs) || moves(cs) || (abs && (P.kind !== FLAT || !P.cs || !!P.ownStage || solid3(P.cs)))));
+    (!P.isBody && (solid3(cs) || moves(cs) || (abs && (P.kind !== FLAT || !P.cs || !!P.ownStage || solid3(P.cs) || (cs.zIndex > 0 && P.names.has("bx-s"))))));
   p.flow = !abs && p.kind === FLAT && !!p.parent && !p.ownStage && !solid3(cs) && !p.solo;
   if (p.layer) for (let q = p.parent; q && !q.layer && !q.carries; q = q.parent) q.carries = true;
   p.clips = /hidden|clip/.test(cs.overflow || "") && !solid3(cs);
+  // --tile: "14px 0": a pattern the code scrolls (background-position), and what it repeats by
+  const tile = p.vars !== P.vars && Object.prototype.hasOwnProperty.call(p.vars, "--tile") ? p.vars["--tile"] : null;
+  if (tile !== (p.tiled || null)) {
+    p.tiled = tile;
+    p.period = p.tile = tile && split(tile, " ").map(v => len(v));
+  }
   if (was && was3 !== p.layer) {
     p.stage.relist = true;
     if (p.parent) host(p.parent);
@@ -176,13 +185,20 @@ function relay(p) {
   }
 }
 const stale = (k, p) => k.from !== p.inh || k.varsFrom !== p.vars;
-/* something painted changed: the layer that shows it places its content and paints again */
+/* something painted changed: the layer that shows it places its content and paints again, once all is styled */
+const flows = new Set();
 function host(p) {
   let q = p;
   while (q && !q.layer) q = q.parent;
-  if (!q || !q.cs) return;
-  if (inside(q)) flowIn(q);
-  q.mark(LOOK);
+  if (q && q.cs) flows.add(q);
+}
+function flowAll() {
+  for (const q of flows) {
+    if (!q.stage || !q.cs) continue;
+    if (inside(q)) flowIn(q);
+    q.mark(LOOK);
+  }
+  flows.clear();
 }
 /* the ::before and ::after its rules give it */
 function grow(p) {
@@ -302,7 +318,11 @@ const inline = p => {
 const atom = p => p.tag === "svg" || p.canvas || (p.cs && p.cs.display === "inline-block");
 const kidsOf = p => {
   const l = [];
-  for (const k of [p.before, ...p.kids, p.after]) if (k && (k.tag === "#text" || (k.flow && !(k.cs && k.cs.display === "none")))) l.push(k);
+  for (const k of [p.before, ...p.kids, p.after]) {
+    if (!k) continue;
+    if (k.tag !== "#text" && !k.cs) restyle(k); // (new, and not come to yet)
+    if (k.tag === "#text" || (k.flow && k.cs.display !== "none")) l.push(k);
+  }
   return l;
 };
 /* a paragraph's pieces: words with the style they are set in, and small blocks */
@@ -716,6 +736,13 @@ quick.opacity = (p, v) => {
 quick.dash = (p, v) => {
   p.dashAt = v;
   if (p.cs) p.mark(SHOW);
+};
+/* a belt runs: the picture of its pattern slides, it is not painted again */
+quick.scroll = (p, v) => {
+  if (!p.tile) return false;
+  p.scroll = split(v, " ").map(x => len(x));
+  p.mark(SHOW);
+  return true;
 };
 quick.settle = settle;
 quick.length = p => polyline(p.attrs.d).len;

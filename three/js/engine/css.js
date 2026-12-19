@@ -99,7 +99,7 @@ export function rgba(str) {
       q = share(b);
     c = rgba(mix(a.join(" "), b.join(" "), Math.min(1, p ?? (q != null ? 1 - q : 0.5))));
   } else {
-    const n = (v.match(/[\d.]+%?/g) || [255, 0, 255]).map(x => (String(x).endsWith("%") ? parseFloat(x) / 100 : +x));
+    const n = /^rgba?\(/.test(v) ? split(v.slice(v.indexOf("(") + 1, -1)).map(x => len(x, 1)) : [255, 0, 255]; // (magenta: a colour it does not know)
     c = [n[0] / 255, n[1] / 255, n[2] / 255, n[3] ?? 1];
   }
   seen.set(str, c);

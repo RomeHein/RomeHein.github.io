@@ -117,7 +117,8 @@ export function restyled(p, was, cs) {
     p.mixing = null;
     p.a = p.a0;
     p.tf = p.tf0;
-    p.period = p.scroll = null;
+    p.period = p.tile || null;
+    p.scroll = null;
     if (p.anims) {
       moving.add(p);
       for (const { tracks: T } of p.anims) if (T.scroll) p.period = tilesOf(T.scroll);

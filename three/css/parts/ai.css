@@ -1,13 +1,14 @@
-/* AI face (cube front): the neural core silo */
+/* AI face (cube front): the neural core's silo, then the lab's machines.
+   Read by the scene's style reader, not by the browser (see base.css). The brain is not here: js/faces/brain.js */
 
-/* ---------------- AI face: neural core silo ---------------- */
-/* the hole of the silo, through the wall and its shades */
+/* ---------------- the neural core's silo ---------------- */
+/* its hole, through the wall and its shades */
 .cube .f-front,
 .cube .f-front > .shade {
   mask-image: radial-gradient(circle at 50% 50%, transparent 103.5px, #000 104.5px);
 }
-.f-front > .fwrap {
-  display: none;
+.cube .f-front > .shade {
+  --k: 0.5;
 }
 .aigroup {
   position: absolute;
@@ -19,11 +20,18 @@
   transform: translateZ(280.5px);
   transform-style: preserve-3d;
   pointer-events: none;
-  --R: 0deg;
+}
+/* the silo's lights: low while it is closed, out before the power is on */
+.silo-wall,
+.silo-floor,
+.ring-top {
   --glow: 0.35;
 }
-.aigroup.open {
+.aigroup.open :is(.silo-wall, .silo-floor, .ring-top) {
   --glow: 1;
+}
+.world.off :is(.silo-wall, .silo-floor, .ring-top) {
+  --glow: 0;
 }
 .ai-pads {
   position: absolute;
@@ -36,7 +44,8 @@
   position: absolute;
   transform-origin: 50% 0;
   backface-visibility: hidden;
-  filter: brightness(calc(var(--b0, 1) * var(--lum, 1)));
+  filter: brightness(var(--b0, 1));
+  --dims: 1;
   background:
     repeating-linear-gradient(180deg, transparent 0 24px, rgba(120, 130, 255, 0.16) 24px 26px),
     linear-gradient(180deg, #22266a 0%, #15185a 35%, #0a0b33 75%, #05061c 100%);
@@ -52,6 +61,7 @@
   border-radius: 2px;
   background: linear-gradient(180deg, #ff9be6, #ff6fd8 40%, transparent);
   opacity: calc(0.35 + 0.65 * var(--glow));
+  filter: brightness(var(--b0, 1));
   box-shadow: 0 0 8px #ff6fd8;
   transition: opacity 1s;
 }
@@ -127,7 +137,8 @@
   position: absolute;
   transform-origin: 50% 0;
   backface-visibility: hidden;
-  filter: brightness(calc(var(--b0, 1) * var(--lum, 1)));
+  filter: brightness(var(--b0, 1));
+  --dims: 1;
   background: linear-gradient(180deg, #3a4096, #1b1f66);
 }
 .ring-top {
@@ -148,7 +159,6 @@
     #343a96 128px 131px,
     #20256e 131px 140px
   );
-  -webkit-mask-image: radial-gradient(circle, transparent 103.5px, #000 104px);
   mask-image: radial-gradient(circle, transparent 103.5px, #000 104px);
 }
 .ring-top::before {
@@ -157,7 +167,6 @@
   inset: 0;
   border-radius: 50%;
   background: repeating-conic-gradient(from 0deg, rgba(170, 180, 255, 0.45) 0 0.8deg, transparent 0.8deg 7.5deg);
-  -webkit-mask-image: radial-gradient(circle, transparent 0 132px, #000 132.5px 138px, transparent 138.5px);
   mask-image: radial-gradient(circle, transparent 0 132px, #000 132.5px 138px, transparent 138.5px);
 }
 .ring-top::after {
@@ -202,15 +211,6 @@
 .sot-body .bx-top {
   box-shadow: inset 0 0 0 1px #2a2952;
 }
-.ai-overlay {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 800px;
-  height: 800px;
-  pointer-events: none;
-  z-index: 4;
-}
 /* data streaming along the AI face's traces towards the core while it is open */
 .ai-flow-svg {
   z-index: 2 !important;
@@ -223,68 +223,6 @@
   stroke-linecap: round;
   opacity: 0;
 }
-.brain-core {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: brainPulse 2.2s ease-in-out infinite;
-}
-@keyframes brainPulse {
-  0%,
-  100% {
-    transform: scale(1);
-    filter: brightness(1);
-  }
-  50% {
-    transform: scale(1.045);
-    filter: brightness(1.35);
-  }
-}
-.brain-halo {
-  animation: haloPulse 2.2s ease-in-out infinite;
-}
-/* inside the silo only the brain itself shows: its halo and tethers appear once it is out */
-.brain-halo-wrap,
-.brain-cables {
-  opacity: 0;
-  transition: opacity 0.5s;
-}
-.aigroup.risen .brain-halo-wrap {
-  opacity: 1;
-  transition: opacity 1.2s;
-}
-.aigroup.risen .brain-cables {
-  opacity: 0.7;
-  transition: opacity 1.2s;
-}
-.brain-core path[stroke="#ffb3ef"] {
-  filter: drop-shadow(0 0 4px #ff6fd8) drop-shadow(0 0 10px rgba(255, 111, 216, 0.6));
-}
-@keyframes haloPulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.ai-beam {
-  stroke-dasharray: 3 7;
-  animation: beam 0.6s linear infinite;
-}
-@keyframes beam {
-  to {
-    stroke-dashoffset: -10;
-  }
-}
-.ai-orbit {
-  transition: opacity 0.8s;
-}
-.brain-cable {
-  stroke-dasharray: 2 6;
-  animation: beam 1s linear infinite;
-}
-
 /* ---------------- AI lab: the machines around the core (ai-lab.js) ---------------- */
 .al-root,
 .al-g {
@@ -378,7 +316,6 @@
     opacity: 0.6;
   }
 }
-/* what is drawn on a machine's sides stays above the side's light layer (its ::after) */
 .al-txt,
 .al-led-strip,
 .al-led-dot,
@@ -580,9 +517,11 @@
 }
 .al-belt.ax .bx-top {
   background: repeating-linear-gradient(90deg, #15173d 0 7px, #262a6c 7px 14px);
+  --tile: 14px 0;
 }
 .al-belt.ay .bx-top {
   background: repeating-linear-gradient(0deg, #15173d 0 7px, #262a6c 7px 14px);
+  --tile: 0 14px;
 }
 .al-rail {
   --t: #3c4196;

@@ -88,9 +88,6 @@
 .world.off .led-cap {
   filter: brightness(0.45) saturate(0.2);
 }
-.world.off .aigroup {
-  --glow: 0;
-}
 .col-shaft {
   --t: #8f96c4;
   --sd: #4b507e;

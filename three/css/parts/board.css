@@ -324,10 +324,10 @@
   fill: #2b7f95;
 }
 .pulses {
-  filter: drop-shadow(0 0 3px var(--wave, #fff)) drop-shadow(0 0 7px var(--wave, #fff));
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 7px currentColor);
 }
 .fx-pulses {
-  filter: drop-shadow(0 0 4px var(--wave, #fff));
+  filter: drop-shadow(0 0 4px currentColor);
 }
 .pulse {
   fill: none;
@@ -450,6 +450,11 @@
 }
 .capc .cbody {
   --cgs: #351b76 0%, #4a2991 32%, #2c176b 70%, #140f4e 100%;
+}
+.cap-ring {
+  position: absolute;
+  border-radius: 50%;
+  background: #140b44;
 }
 .capc .cgroove .cyl-body {
   background: linear-gradient(90deg, #1f1060, #2a176c 40%, #0f0c44);

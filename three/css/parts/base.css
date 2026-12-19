@@ -1,7 +1,8 @@
 /* Palette, the cube and tower geometry, and the box / cylinder primitives every part is built from.
    These files are read by the scene's own style reader (js/engine/style.js), never by the browser: see README.md.
    Custom properties it knows: --dims (takes the face's luminance), --faces (turns to the viewer), --adds (its light
-   adds up), --pass (drawn after the others), --flat (a cylinder of glass: drawn as its outline). */
+   adds up), --pass (drawn after the others), --flat (a cylinder of glass: drawn as its outline), --k (painted at a
+   fraction of the screen's resolution), --tile (a pattern the code scrolls, and what it repeats by). */
 
 /* ==================================================================
    Palette sampled from the original illustration
@@ -88,6 +89,7 @@
   z-index: 1;
   opacity: 0;
   will-change: opacity;
+  --k: 0.1;
 }
 .cf > .shade.d {
   background: linear-gradient(180deg, var(--dark-hi), var(--dark-lo) 70%, #060838);
