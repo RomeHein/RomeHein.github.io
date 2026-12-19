@@ -182,3 +182,13 @@ body.intro .panel {
     transform: translateZ(0.8px) scale(3.2);
   }
 }
+
+/* ---------------- the blackout when a hidden game is solved: a dark canvas over the whole page (blackout.js) ---------------- */
+.bo-dark {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 200;
+  pointer-events: none;
+}

@@ -85,33 +85,47 @@ function billboards() {
 let heavyDone = {};
 function applyQ(q, exact = true) {
   Q = q;
-  const M = qMat(q);
-  cube.style.transform = `rotateX(${ISO / D2R}deg) rotateY(45deg) matrix3d(${M[0][0]},${M[1][0]},${M[2][0]},0,${M[0][1]},${M[1][1]},${M[2][1]},0,${M[0][2]},${M[1][2]},${M[2][2]},0,0,0,0,1)`;
+  const M = qMat(q),
+    rig = `rotateX(${ISO / D2R}deg) rotateY(45deg) matrix3d(${M[0][0]},${M[1][0]},${M[2][0]},0,${M[0][1]},${M[1][1]},${M[2][1]},0,${M[0][2]},${M[1][2]},${M[2][2]},0,0,0,0,1)`,
+    gl = typeof GLX !== "undefined" && GLX.on,
+    dom = !gl || exact === true; // with WebGL drawing, the hidden DOM cube is only turned once a roll lands
+  if (dom) cube.style.transform = rig;
   const cam = mtv(M, ry(rx([0, 0, 1], -ISO), -YAW)),
     lig = mtv(M, ry([1, 0, 0], -YAW));
   // camera-facing parts: set on the parts themselves
   if (!BB) BB = billboards();
-  for (const g of BB) {
-    const v = g.map(cam),
-      sx = v[0].toFixed(3),
-      sy = v[1].toFixed(3),
-      sz = v[2].toFixed(3);
-    for (const el of g.els) {
-      const st = el.style;
-      st.setProperty("--vx", sx);
-      st.setProperty("--vy", sy);
-      st.setProperty("--vz", sz);
+  if (dom)
+    for (const g of BB) {
+      const v = g.map(cam),
+        sx = v[0].toFixed(3),
+        sy = v[1].toFixed(3),
+        sz = v[2].toFixed(3);
+      for (const el of g.els) {
+        const st = el.style;
+        st.setProperty("--vx", sx);
+        st.setProperty("--vy", sy);
+        st.setProperty("--vz", sz);
+      }
     }
-  }
   // face shading layers (two elements per face)
-  const lums = {};
+  const lums = {},
+    shades = {};
   for (const k in faceEls) {
     const n = ry(mv(M, FACE_N[k]), YAW),
       up = Math.max(0, -n[1]),
       lit = Math.min(1, Math.max(0, -1.25 * n[0])) * (1 - up);
-    SHADE[k].d.style.opacity = ((1 - up) * (1 - lit)).toFixed(3);
-    SHADE[k].l.style.opacity = lit.toFixed(3);
+    shades[k] = [(1 - up) * (1 - lit), lit];
+    if (!gl) {
+      SHADE[k].d.style.opacity = shades[k][0].toFixed(3);
+      SHADE[k].l.style.opacity = shades[k][1].toFixed(3);
+    }
     lums[k] = Math.min(1, 0.42 + 0.58 * up + 0.38 * lit);
+  }
+  // WebGL draws the cube (js/gl): it takes these values instead of the CSS cascade below
+  if (gl) {
+    cull(M);
+    glxOrient(rig, cam, lig, lums, shades);
+    return;
   }
   // inherited lighting + dimming (expensive: they cascade through whole faces)
   const setL = (el, lx, ly) => {
@@ -179,6 +193,7 @@ function cull(M) {
     const hide = rx(ry(mv(M, FACE_N[k]), YAW), ISO)[2] <= -0.02;
     if (cullState[k] === hide) continue;
     cullState[k] = hide;
+    if (typeof GLX !== "undefined" && GLX.on) continue; // WebGL culls by itself: the DOM cube stays laid out for it
     faceEls[k].classList.toggle("off", hide);
     const g = FACE_GROUP[k] && FACE_GROUP[k]();
     if (g) g.classList.toggle("off", hide);

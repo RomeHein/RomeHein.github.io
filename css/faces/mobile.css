@@ -498,6 +498,10 @@
 .rb-cells b.lost {
   animation: rbLost 0.5s steps(2) 2;
 }
+/* warming up, one after the other, in the blackout */
+.rb-cells b.flick {
+  animation: flick 0.7s steps(1, end);
+}
 .rb-cells.win b {
   animation: rbWin 1.6s ease-in-out infinite;
 }

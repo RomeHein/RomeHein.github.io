@@ -1,9 +1,11 @@
 /* =====================================================================
    AI FACE — a cybernetic brain trapped in a silo under a glass lid.
-   Silo walls and the ring are real 3D geometry; the brain and its
-   orbiting modules are a camera-facing layer updated every frame.
+   Silo walls and the ring are real 3D geometry; the brain is a camera-
+   facing layer updated every frame. The lab's machines stand around it
+   (ai-lab.js), wired to the ring by the face's copper.
    ===================================================================== */
-const AIST = { z: -72, zIn: -72, zOut: 185, open: false, tween: null, ringA: 0, labels: [], W: null };
+/* zOut: the brain floats just over the ring, low enough to leave the face's far corner in view */
+const AIST = { z: -72, zIn: -72, zOut: 85, open: false, tween: null, ringA: 0, W: null, tint: null };
 function aiChip(parent, o) {
   for (let x = o.x + 14; x < o.x + o.w - 4; x += 14) {
     box(parent, x - 2, o.y - 5, 4, 6, 1.5, "ic-pin");
@@ -29,7 +31,12 @@ function aiChip(parent, o) {
 }
 function buildAI() {
   const g = $("#aiGroup"),
-    AP = PCB.aiParts;
+    AP = {
+      ...PCB.aiParts, // the passives on the tracks the lab rewired are gone (ai-lab.js)
+      res: PCB.aiParts.res.filter(alKeepPart),
+      cer: PCB.aiParts.cer.filter(alKeepPart),
+      elec: PCB.aiParts.elec.filter(alKeepPart),
+    };
   // copper pads under the passives
   const pads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   pads.setAttribute("viewBox", "0 0 560 560");
@@ -102,10 +109,10 @@ function buildAI() {
   PCB.faces.front.forEach(n => {
     const tq = trimVia(n.p, n.vs, n.ve),
       q = dist(tq[0], [280, 280]) < dist(tq[tq.length - 1], [280, 280]) ? [...tq].reverse() : tq;
-    flow += `<path class="ai-flow" d="${pathD(q)}"/>`;
+    flow += `<path class="ai-flow${n.lab ? " quiet" : ""}" d="${pathD(q)}"/>`; // the lab's own runs carry its pulses
   });
   face.insertAdjacentHTML("beforeend", `<svg class="face-svg ai-flow-svg" viewBox="0 0 560 588">${flow}</svg>`);
-  // the brain, its spine and the orbiting modules: a camera-facing canvas redrawn every frame from real 3D geometry
+  // the brain and its spine: a camera-facing canvas redrawn every frame from real 3D geometry
   // (drawn in a 2D overlay above the scene; occlusion by the face is computed exactly, see aiTick)
   const cv = document.createElement("canvas"),
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -116,12 +123,9 @@ function buildAI() {
   AIST.ctx = cv.getContext("2d");
   AIST.dpr = dpr;
   AIST.brain = makeBrain();
-  AIST.sprite = brainSprite();
-  AIST.labels = ["AUTOMATION", "AGENTS", "MCP", "RAG", "PROMPTS", "EVALS"].map((n, k, a) => ({
-    n,
-    k,
-    a: (k / a.length) * Math.PI * 2,
-  }));
+  AIST.sprite = document.createElement("canvas");
+  AIST.sprite.width = AIST.sprite.height = 32;
+  buildAILab();
   requestAnimationFrame(aiTick);
 }
 
@@ -280,19 +284,19 @@ function makeBrain() {
   });
   return { segs, blobs, chains, pulses, axons, nodes, rnd };
 }
-function brainSprite() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 32;
-  const g = c.getContext("2d"),
-    r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  r.addColorStop(0, "rgba(200,70,200,.07)");
-  r.addColorStop(1, "rgba(200,70,200,0)");
-  g.fillStyle = r;
-  g.fillRect(0, 0, 32, 32);
-  return c;
+/* the soft blob the brain's volume is drawn with, in its current colour (redrawn while the colour changes) */
+function brainSprite(c, [r, g, b]) {
+  const x = c.getContext("2d"),
+    k = v => Math.round(v * 0.8),
+    gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, `rgba(${k(r)},${k(g)},${k(b)},.07)`);
+  gr.addColorStop(1, `rgba(${k(r)},${k(g)},${k(b)},0)`);
+  x.clearRect(0, 0, 32, 32);
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 32, 32);
 }
 
-/* The brain, its spine and the orbiting modules are drawn in a 2D overlay from real 3D geometry.
+/* The brain and its spine are drawn in a 2D overlay from real 3D geometry.
    Occlusion is exact: anything above the face plane is visible; anything below it is only visible
    where the line of sight passes through the silo opening, i.e. inside the projected hole. */
 let aiLast = performance.now();
@@ -313,7 +317,7 @@ function aiTick(now) {
     return;
   }
   AIST.hid = false;
-  if (AIST.open || !still || aiN++ % 3 === 0) {
+  if (AIST.open || !still || AL.busy || aiN++ % 3 === 0) {
     try {
       aiFrame(now);
     } catch (e) {
@@ -330,6 +334,20 @@ function aiFrame(now) {
   }
   const dt = Math.min(0.05, (now - aiLast) / 1000);
   aiLast = now;
+  alFrame(now, dt); // the lab's machines and what travels along their lines
+  // the brain takes the colour of the prompts the lab has accepted
+  const tgt = AL_COLORS[AL.color % AL_COLORS.length];
+  if (!AIST.tint) {
+    AIST.tint = [...tgt];
+    brainSprite(AIST.sprite, AIST.tint);
+  }
+  if (AIST.tint.some((v, i) => Math.abs(v - tgt[i]) > 0.5)) {
+    AIST.tint = AIST.tint.map((v, i) => v + (tgt[i] - v) * Math.min(1, dt * 2.6));
+    brainSprite(AIST.sprite, AIST.tint);
+  }
+  const [tr, tg, tb] = AIST.tint,
+    tint = (k, a) =>
+      `rgba(${Math.round(tr + (255 - tr) * k)},${Math.round(tg + (255 - tg) * k)},${Math.round(tb + (255 - tb) * k)},${a})`;
   const M = qMat(Q);
   const col = v => rx(ry(mv(M, v), YAW), ISO); // cube / face frame → screen
   const c0 = col([1, 0, 0]),
@@ -353,7 +371,7 @@ function aiFrame(now) {
     c0[1] * x + c1[1] * y + c2[1] * h,
     c0[2] * x + c1[2] * y + c2[2] * h,
   ];
-  const risen = Math.max(0, Math.min(1, (z - 10) / 120));
+  const risen = Math.max(0, Math.min(1, (z - 10) / (AIST.zOut - 10)));
   const pulse = 1 + 0.035 * Math.sin(t * 2.9);
   if (AIST.open) AIST.phi = (AIST.phi ?? 0.5) + dt * 0.12; // slow turn only while the AI face is up
   const phi = AIST.phi ?? 0.5,
@@ -373,11 +391,6 @@ function aiFrame(now) {
       k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
     }
   };
-  const labs = AIST.labels.map(L => {
-    const th = t * 0.5 + L.a,
-      h = z + 26 + 16 * Math.sin(t * 1.3 + L.k * 1.7);
-    return { L, q: S3(180 * Math.cos(th), 180 * Math.sin(th), h) };
-  });
 
   // two passes: below the face (clipped to the opening, dimmed by the glass if closed), then above it
   // project the brain once per frame; both passes below just pick what they keep
@@ -434,7 +447,7 @@ function aiFrame(now) {
           const q0 = S3(off, 0, h0),
             q1 = S3(off, 0, h1),
             f = 1 - (k / segs) * 0.75;
-          ctx.strokeStyle = `rgba(255,${off ? 150 : 215},${off ? 235 : 248},${(al * risen * f).toFixed(3)})`;
+          ctx.strokeStyle = tint(off ? 0.35 : 0.75, (al * risen * f).toFixed(3));
           ctx.lineWidth = w;
           ctx.beginPath();
           ctx.moveTo(q0[0], q0[1]);
@@ -470,7 +483,7 @@ function aiFrame(now) {
     if (keep(z)) {
       const glowR = 140 * sc,
         halo = ctx.createRadialGradient(bc[0], bc[1], 0, bc[0], bc[1], glowR);
-      halo.addColorStop(0, `rgba(255,111,216,${0.14 * (0.45 + 0.55 * risen) * pulse})`);
+      halo.addColorStop(0, tint(0, 0.14 * (0.45 + 0.55 * risen) * pulse * (AIST.hot === "AGENTS" ? 2.2 : 1))); // its project is open
       halo.addColorStop(1, "rgba(170,70,255,0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
@@ -483,11 +496,11 @@ function aiFrame(now) {
       if (keep(q[3])) ctx.drawImage(AIST.sprite, q[0] - half, q[1] - half, spr, spr);
     }
     const style = [
-      ["rgba(255,140,230,.04)", 0.7],
-      ["rgba(255,120,225,.2)", 0.9],
-      ["rgba(255,135,230,.42)", 1.1],
-      ["rgba(255,165,238,.66)", 1.35],
-      ["rgba(255,205,246,.85)", 1.6],
+      [tint(0.15, 0.04), 0.7],
+      [tint(0.05, 0.2), 0.9],
+      [tint(0.12, 0.42), 1.1],
+      [tint(0.35, 0.66), 1.35],
+      [tint(0.7, 0.85), 1.6],
     ];
     for (let k = 0; k < 5; k++) {
       // folds, batched by brightness
@@ -548,7 +561,7 @@ function aiFrame(now) {
       if (!keep(q[3]) || q[2] < bc[2] - 25) continue;
       const g3 = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 5);
       g3.addColorStop(0, "rgba(255,255,255,.95)");
-      g3.addColorStop(1, "rgba(255,111,216,0)");
+      g3.addColorStop(1, tint(0, 0));
       ctx.fillStyle = g3;
       ctx.beginPath();
       ctx.arc(q[0], q[1], 5, 0, Math.PI * 2);
@@ -567,63 +580,6 @@ function aiFrame(now) {
       ctx.restore();
     }
   }
-  // ---- orbiting modules (always above the face when shown), sorted around the brain
-  const drawLabel = ({ L, q }) => {
-    if (risen < 0.6) return;
-    const a = (risen - 0.6) / 0.4,
-      s2 = 1 + (q[2] - bc[2]) / 900;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = `rgba(255,155,230,${0.55 * a})`;
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([3, 7]);
-    ctx.lineDashOffset = -t * 18;
-    ctx.beginPath();
-    ctx.moveTo(bc[0], bc[1]);
-    ctx.lineTo(q[0], q[1]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.translate(q[0], q[1]);
-    ctx.scale(s2, s2);
-    const hot = AIST.hot === L.n,
-      dim = AIST.hot && !hot;
-    if (hot) ctx.scale(1.3, 1.3);
-    ctx.font = "10px Michroma, 'Chakra Petch', sans-serif";
-    const w = ctx.measureText(L.n).width + 26;
-    ctx.globalAlpha = a * (dim ? 0.45 : 1);
-    ctx.fillStyle = hot ? "rgba(120,30,110,.92)" : "rgba(24,10,60,.85)";
-    ctx.strokeStyle = hot ? "#ffd6f4" : "#ff6fd8";
-    ctx.lineWidth = hot ? 1.8 : 1.4;
-    if (hot) {
-      ctx.shadowColor = "#ff6fd8";
-      ctx.shadowBlur = 16;
-    }
-    ctx.beginPath();
-    ctx.roundRect(-w / 2, -12, w, 24, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#7ff3ff";
-    ctx.beginPath();
-    ctx.arc(-w / 2 + 9, 0, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = hot ? "#ffffff" : "#ffe3f7";
-    ctx.textBaseline = "middle";
-    ctx.fillText(L.n, -w / 2 + 17, 1);
-    ctx.restore();
-  };
-  // modules passing behind the brain are dimmed by it; those in front are drawn on top
-  labs
-    .sort((u, v) => (u.L.n === AIST.hot) - (v.L.n === AIST.hot) || u.q[2] - v.q[2])
-    .forEach(l => {
-      if (l.q[2] < bc[2] && l.L.n !== AIST.hot) {
-        ctx.save();
-        ctx.globalAlpha = 0.55;
-        drawLabel(l);
-        ctx.restore();
-      } else drawLabel(l);
-    });
 }
 function aiMoveBrain(to, dur, delay = 0) {
   cancelAnimationFrame(AIST.tween);
@@ -653,7 +609,7 @@ function aiSpinRing(dur) {
 }
 /* now and then one trace talks to the core: a single pulse runs along it into the ring */
 function aiChatter() {
-  const paths = [...document.querySelectorAll(".ai-flow")];
+  const paths = [...document.querySelectorAll(".ai-flow:not(.quiet)")];
   const send = () => {
     if (AIST.open && paths.length && !reduce) {
       const el = paths[Math.floor(Math.random() * paths.length)],
@@ -679,6 +635,7 @@ function aiOpen() {
   $("#aiGroup").classList.add("open");
   $('.cube .side[data-face="front"]').classList.add("live");
   aiMoveBrain(AIST.zOut, 1800, 450);
+  alOpen();
 }
 function aiClose() {
   if (!AIST.open) return;
@@ -686,4 +643,5 @@ function aiClose() {
   $("#aiGroup").classList.remove("open");
   $('.cube .side[data-face="front"]').classList.remove("live");
   aiMoveBrain(AIST.zIn, 900, 0);
+  alClose();
 }

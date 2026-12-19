@@ -290,11 +290,8 @@ function mrBuild(st) {
   const { d: sd, h: sh } = MR_SHELF,
     shelf = box(B.r, 0, -sd, w, sd, sh, "mr-desk mr-shelf");
   MR.nixHalo = div("mr-nx-halo", shelf.t);
-  MR.nixAt = [];
-  MR.nixZ = sh + 3 + MR_TUBE.glyph / MR_CE; // the letters' centre, for the blackout
   MR.nix = [...MR_WORD].map((ch, i) => {
     const x = w / 2 + (i - 1) * MR_TUBE.gap;
-    MR.nixAt.push([MR_CONS.rabbit[0] + x, MR_CONS.rabbit[1] - sd / 2]);
     cyl(B.r, x, -sd / 2, 2 * MR_TUBE.r + 4, 3, "nx-sock", sh);
     return mrTube(B.r, x, -sd / 2, sh + 3.2, ch, i);
   });
@@ -512,7 +509,7 @@ function mrReset() {
     barP: -1,
   });
   mrKeysUp();
-  mrBlackoutStop();
+  if (BO.run && BO.run.g === MR_BLACKOUT) blackoutStop();
   mrCatch(false);
   MR.ghost.hidden = true;
   mrFences(false);
@@ -1247,142 +1244,29 @@ function mrWin(c) {
   MR.solved = true;
   secretFound("maker"); // one more on the board's screen
   mrSay("THE RABBIT GOT ITS CARROT", "teal", 8);
-  mrBlackout(); // then the power fails: the tubes have the last word
+  blackout(MR_BLACKOUT); // then the power fails: the tubes have the last word
 }
 
 /* ---------------- the win: a blackout ---------------- */
-/* the power fails: every light on the page goes out, the nixie tubes warm up in the dark one after the other, then
-   the power comes back (a surge runs through the copper) and the hologram boots up again. The dark is a canvas over
-   the whole page; it lets each tube's glow through once the tube is lit (the tubes are the real ones, under it). */
-const MR_DARK = 0.8, // how dark it gets: everything still shows, dimly
-  // ms since the win: the lights fail, the tubes start warming up, the lights come back, all done
-  MR_BO = { out: 1000, nix: 2300, back: 4900, end: 5300 },
-  MR_BO_CALM = { out: 600, nix: 1500, back: 3300, end: 4200 }, // reduced motion: slow fades, no flicker
-  MR_OUT = [
-    [0, 0.85],
-    [80, 0.25],
-    [150, 1],
-    [270, 0.6],
-    [340, 1],
-  ], // the lights failing (ms, darkness: a share of MR_DARK)…
-  MR_BACK = [
-    [0, 0.3],
-    [90, 1],
-    [200, 0.1],
-    [300, 0],
-  ], // …and coming back
-  MR_FLICK = [
-    [0, 1],
-    [0.08, 0.25],
-    [0.14, 1],
-    [0.22, 0.5],
-    [0.3, 0.08],
-    [0.38, 0.9],
-    [0.46, 0.35],
-    [0.54, 1],
-  ]; // a tube warming up: its brightness through @keyframes flick (0.7 s, steps)
-const mrStep = (keys, t) => keys.reduce((v, [k, a]) => (t >= k ? a : v), keys[0][1]);
-function mrBlackout() {
-  if (!MR.dark) {
-    MR.dark = div("mr-dark", document.body, {}, "canvas");
-    MR.dark.hidden = true;
-  }
-  cancelAnimationFrame(MR.bo && MR.bo.raf);
-  MR.bo = { t0: performance.now(), T: reduce ? MR_BO_CALM : MR_BO, did: {}, lit: [] };
-  MR.bo.raf = requestAnimationFrame(mrDarkTick);
-}
-/* the power is back in a hurry (the face closes): no more dark */
-function mrBlackoutStop() {
-  if (!MR.bo) return;
-  cancelAnimationFrame(MR.bo.raf);
-  MR.bo = null;
-  MR.dark.hidden = true;
-}
-function mrDarkTick(now) {
-  const B = MR.bo,
-    T = B.T,
-    t = now - B.t0,
-    once = (k, fn) => !B.did[k] && (B.did[k] = true) && fn();
-  if (t >= T.end) return mrBlackoutStop();
-  B.raf = requestAnimationFrame(mrDarkTick);
-  // the story: lights out (the hologram collapses, the tubes go dark), the tubes warm up, the power comes back
-  if (t >= T.out)
-    once("out", () => {
-      MR.holoOff = true;
-      holoFade(0, 300);
-      mrNixie(false, false);
-    });
-  if (t >= T.nix) once("nix", () => mrNixie(true, !reduce));
-  if (t >= T.back)
-    once("back", () => {
-      MR.holoOff = false;
-      holoFade(1, 900);
-      if (!reduce) wave(TOPICS.find(tp => tp.id === "maker").color); // a surge through every track
-    });
-  // how dark: stuttering out and back in (or fading, with reduced motion)
-  const calm = (a, b, k) => a + (b - a) * eio(Math.max(0, Math.min(1, k))),
-    dark = reduce
-      ? t < T.back
-        ? calm(0, MR_DARK, (t - T.out) / 700)
-        : calm(MR_DARK, 0, (t - T.back) / 900)
-      : t < T.out
-        ? 0
-        : t < T.back
-          ? MR_DARK * mrStep(MR_OUT, t - T.out)
-          : MR_DARK * mrStep(MR_BACK, t - T.back);
-  const cv = MR.dark,
-    dpr = Math.min(2, devicePixelRatio || 1),
-    W = innerWidth,
-    H = innerHeight;
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-  }
-  const ctx = cv.getContext("2d");
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  cv.hidden = dark <= 0;
-  if (dark <= 0) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = `rgba(2,3,16,${dark.toFixed(3)})`; // a night blue
-  ctx.fillRect(0, 0, W, H);
-  // each lit tube shows through the dark, and its glow spills around it
-  const M = qMat(Q),
-    wr = $("#world").getBoundingClientRect(),
-    s = wr.width / 1440,
-    at = (x, y, z) => {
-      const p = mkProject(M, x, y, z);
-      return [wr.left + p[0] * s, wr.top + p[1] * s];
-    };
-  MR.nix.forEach((tube, k) => {
-    if (!tube.classList.contains("on")) return (B.lit[k] = 0);
-    const since = now - (B.lit[k] = B.lit[k] || now),
-      I = reduce ? Math.min(1, since / 600) : since < 700 ? mrStep(MR_FLICK, since / 700) : 1;
-    const [x, y] = MR.nixAt[k],
-      c = at(x, y, MR.nixZ),
-      r = at(x + Math.SQRT1_2, y - Math.SQRT1_2, MR.nixZ),
-      ph = Math.hypot(r[0] - c[0], r[1] - c[1]); // px per unit, across the screen (the tubes' cards face it)
-    mrDarkSpot(ctx, c, 15 * ph, 22 * ph, "destination-out", `rgba(0,0,0,${(0.96 * I).toFixed(3)})`);
-    mrDarkSpot(ctx, c, 46 * ph, 46 * ph, "lighter", `rgba(255,110,30,${(0.2 * I * dark).toFixed(3)})`);
-  });
-}
-/* a soft elliptic spot on the dark (rx × ry around c), drawn with a composite operation */
-function mrDarkSpot(ctx, c, rx, ry, op, col) {
-  ctx.save();
-  ctx.globalCompositeOperation = op;
-  ctx.translate(c[0], c[1]);
-  ctx.scale(rx / ry, 1);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
-  g.addColorStop(0, col);
-  g.addColorStop(0.45, col);
-  g.addColorStop(1, col.replace(/[\d.]+\)$/, "0)"));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(0, 0, ry, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
+/* this face's part of it (see blackout.js): the hologram collapses and the tubes go dark, they warm up in the dark one
+   after the other, then the hologram boots up again */
+const MR_BLACKOUT = {
+  T: { out: 1000, clue: 2300, back: 4900, end: 5300 },
+  calm: { out: 600, clue: 1500, back: 3300, end: 4200 },
+  color: "#ffb547", // the surge, in the face's colour
+  glow: [255, 110, 30],
+  out() {
+    MR.holoOff = true;
+    holoFade(0, 300);
+    mrNixie(false, false);
+  },
+  clue: () => mrNixie(true, !reduce),
+  back() {
+    MR.holoOff = false;
+    holoFade(1, 900);
+  },
+  lit: () => MR.nix.filter(t => t.classList.contains("on")),
+};
 
 /* ---------------- keys ---------------- */
 const mrActive = () => !!(MK.open && MR.rb && MR.rb.alive && !ROLL.active);

@@ -4,9 +4,11 @@
    rises out of a bay under the Attest button: three mechanical keys
    (SPACE to jump, < and > to steer) and a display. The rabbit, the
    obstacles and the carrots are holograms standing out of the phone's
-   screen. Each carrot
+   screen. Each carrot (the rabbit eats it: crumbs, a flash of orange)
    gives the next letter of a number spelled out; once the word is
-   complete, the holograms fade out and the word stays on the display.
+   complete, the holograms fade out and the power fails: in the dark,
+   the display's letters light up again one after the other (see
+   blackout.js), and the word stays on the display.
    ===================================================================== */
 const RB_WORD = "SEVEN"; // placeholder: the number this face gives, spelled out
 const RBL = { x: 284, y: 464, w: 236, d: 86 }; // the controller bay (face coordinates), under the Attest button
@@ -53,6 +55,9 @@ const RB = {
   cOpen: false,
   lcd: [],
   cells: null,
+  fx: [], // crumbs of the carrots eaten, flying off the rabbit (road coordinates: x, depth, height)
+  gulp: 0, // a carrot was just eaten: the light under the rabbit flashes orange
+  dark: false, // the blackout after the win: the phone's screen is off
 };
 const rbOff = d => RB.curve * 0.03 * (d - 1) * (d - 1); // the road's centre line drifts sideways with depth (curves)
 const rbSX = (x, d) => RB_SCR.w / 2 + ((x + rbOff(d)) * RB_ROAD.half) / d;
@@ -225,6 +230,8 @@ function rbStart(cv) {
   RB.mat = 0;
   RB.fade = 1;
   RB.objs = [];
+  RB.fx = [];
+  RB.gulp = 0;
   RB.v = 0;
   RB.travel = 0;
   RB.z = 0;
@@ -257,6 +264,10 @@ function rbStart(cv) {
 }
 /* the app closes: the holograms collapse, the console goes back into the cube (at once if the face is leaving) */
 function rbStop(hard) {
+  if (BO.run && BO.run.g === RB_BLACKOUT) {
+    blackoutStop();
+    rbCellsLit();
+  }
   RB.active = false;
   RB.state = "off";
   RB.keys.l = RB.keys.r = 0;
@@ -272,6 +283,8 @@ function rbRun() {
   RB.state = "run";
   RB.runT = 0;
   RB.objs = [];
+  RB.fx = [];
+  RB.gulp = 0;
   RB.rowN = 0;
   RB.since = 0;
   RB.nextAt = RB.travel + 0.6;
@@ -428,17 +441,33 @@ function rbUpdate(dt) {
   // objects come down the road; things are judged as they pass the rabbit
   for (const o of RB.objs) {
     const d0 = o.d;
-    o.d -= RB.v * dt;
-    if (o.tk != null) o.tk += dt / 0.55;
+    if (o.tk == null) o.d -= RB.v * dt;
+    else {
+      // eaten: it leaves the road and goes into the rabbit
+      const k = Math.min(1, dt * 14);
+      o.d += (R.dr - o.d) * k;
+      o.x += (RB.p - o.x) * k;
+      o.tk += dt / 0.45;
+    }
     if (o.sm != null) o.sm += dt / 0.6;
     if (run && d0 > R.dr && o.d <= R.dr) {
       const dx = Math.abs(o.x - RB.p);
       if (o.kind === "carrot") {
-        if (dx < 0.22 && Math.abs(RB.z + 9 - o.z) < 15) rbTake(o);
+        if (o.tk == null && dx < 0.22 && Math.abs(RB.z + 9 - o.z) < 15) rbTake(o);
       } else if (dx < o.hw + 0.12 && RB.z < o.h - 1.5 && RB.inv <= 0) rbHit(o);
     }
   }
   RB.objs = RB.objs.filter(o => o.d > 0.72 && !(o.tk >= 1) && !(o.sm >= 1));
+  // the crumbs fly off and fall back; the flash under the rabbit fades
+  for (const p of RB.fx) {
+    p.x += p.vx * dt;
+    p.d = Math.max(0.8, p.d + p.vd * dt);
+    p.z += p.vz * dt;
+    p.vz -= 150 * dt;
+    p.life += dt;
+  }
+  RB.fx = RB.fx.filter(p => p.life < p.max);
+  RB.gulp = Math.max(0, RB.gulp - dt);
   if (run && RB.travel >= RB.nextAt) rbSpawnRow();
   if (RB.state === "win") {
     RB.winT += dt;
@@ -448,6 +477,23 @@ function rbUpdate(dt) {
 }
 function rbTake(o) {
   o.tk = 0;
+  // crumbs burst out of the rabbit, a flash of orange under it
+  for (let i = 0; i < 24; i++) {
+    const an = Math.random() * Math.PI * 2,
+      v = 0.2 + Math.random() * 0.35;
+    RB.fx.push({
+      x: o.x,
+      d: o.d,
+      z: o.z + 8,
+      vx: Math.cos(an) * v,
+      vd: Math.sin(an) * v,
+      vz: 25 + Math.random() * 45,
+      life: 0,
+      max: 0.5 + Math.random() * 0.4,
+      leaf: Math.random() < 0.3,
+    });
+  }
+  RB.gulp = 0.45;
   if (RB.got >= RB_WORD.length) return;
   RB.got++;
   rbCells();
@@ -471,9 +517,47 @@ function rbWin() {
   RB.winT = 0;
   RB.solved = true;
   secretFound("mobile"); // one more on the board's screen
-  setTimeout(() => {
-    if (RB.solved) rbCells(RB_WORD);
-  }, 500);
+  blackout(RB_BLACKOUT); // then the power fails: the display has the last word
+}
+/* this face's part of the blackout (see blackout.js): the phone's screen dies with the lights and the display's
+   letters go dark; they light up again in the dark, one after the other; the power comes back, the screen too */
+const RB_BLACKOUT = {
+  T: { out: 1000, clue: 2300, back: 5600, end: 6000 },
+  calm: { out: 600, clue: 1500, back: 3300, end: 4200 },
+  color: "#45d6c4", // the surge, in the face's colour
+  glow: [69, 214, 196],
+  out() {
+    RB.dark = true;
+    RB.cells.classList.remove("win");
+    RB.lcd.forEach((b, i) => {
+      clearTimeout(b._t);
+      b.textContent = RB_WORD[i];
+      b.classList.remove("on", "new", "flick");
+    });
+  },
+  clue: () =>
+    RB.lcd.forEach((b, i) => {
+      b._t = setTimeout(
+        () => {
+          b.classList.add("on");
+          if (reduce) return;
+          void b.offsetWidth;
+          b.classList.add("flick");
+        },
+        reduce ? 0 : 350 + 320 * i,
+      );
+    }),
+  back: () => rbCellsLit(),
+  lit: () => RB.lcd.filter(b => b.classList.contains("on")),
+};
+/* the word, for good: lit, the screen on again */
+function rbCellsLit() {
+  RB.dark = false;
+  RB.lcd.forEach(b => {
+    clearTimeout(b._t);
+    b.classList.remove("flick");
+  });
+  rbCells(RB_WORD);
 }
 function rbLoop(now) {
   const dt = Math.min(0.05, (now - (RB.last || now)) / 1000);
@@ -500,6 +584,11 @@ function rbScreen() {
     t = RB.t,
     hy = R.hy;
   c.setTransform(RB.cdpr, 0, 0, RB.cdpr, 0, 0);
+  if (RB.dark) {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, W, H);
+    return;
+  }
   // sky
   let g = c.createLinearGradient(0, 0, 0, hy);
   g.addColorStop(0, "#05061f");
@@ -940,6 +1029,7 @@ function rbHolo() {
         jit = RB.hit > 0 ? (Math.random() - 0.5) * 3 * RB.hit : 0;
       const F = frame(RB.p + jit * 0.02, R.dr, RB.z, mat * sqAll);
       glow(F, 9 * (1 - Math.min(0.6, RB.z / 40)), RB_COL.rabbit, a);
+      if (RB.gulp > 0) glow(F, 18 - 12 * (RB.gulp / 0.45), RB_COL.carrot, a * 2.4 * (RB.gulp / 0.45)); // it ate one
       const parts = rbRabbitParts(RB.phase, RB.z > 0, RB.state !== "run");
       parts.forEach(([lines, col]) => {
         const cc = RB.hit > 0 ? [255, 120 + 100 * (1 - RB.hit), 210] : col;
@@ -958,16 +1048,21 @@ function rbHolo() {
       sq *= 1 - o.sm * 0.7;
     }
     if (o.kind === "carrot") {
-      let z = o.z + Math.sin(t * 3 + o.seed) * 1.5;
+      let z = o.z + Math.sin(t * 3 + o.seed) * 1.5,
+        K = 1.35,
+        yaw = t * 1.6 + o.seed;
       if (o.tk != null) {
-        z += o.tk * 34;
-        a *= 1 - o.tk;
+        // eaten: pulled into the rabbit's mouth, spinning, shrinking away
+        const k = Math.min(1, o.tk);
+        z += (RB.z + 12 - z) * Math.min(1, k * 2.5);
+        K *= 1 - 0.75 * k;
+        yaw += k * 9;
+        a *= 1 - k * k;
       }
       const F = frame(o.x, o.d, z, sq),
         C = RB_COL.carrot,
         L = RB_COL.leaf,
-        ro = { roll: 0.38, yaw: t * 1.6 + o.seed },
-        K = 1.35;
+        ro = { roll: 0.38, yaw };
       glow(frame(o.x, o.d, 0, sq), 9, C, a);
       c.shadowColor = "rgb(255,132,30)";
       rbPart(
@@ -1055,6 +1150,17 @@ function rbHolo() {
         ]);
       rbPart(c, F.M, st, [255, 235, 250], a * 0.8, 0);
     }
+  }
+  // the crumbs of a carrot just eaten
+  for (const p of RB.fx) {
+    const q = frame(p.x, p.d, p.z, 1).M([0, 0, 0]),
+      col = p.leaf ? RB_COL.leaf : RB_COL.carrot,
+      f = 1 - p.life / p.max;
+    c.shadowColor = `rgb(${col})`;
+    c.fillStyle = `rgba(${col},${(vis * f).toFixed(3)})`;
+    c.beginPath();
+    c.arc(q[0], q[1], 1.5 + 0.9 * f, 0, Math.PI * 2);
+    c.fill();
   }
   // scanlines across the whole hologram layer
   c.shadowBlur = 0;
