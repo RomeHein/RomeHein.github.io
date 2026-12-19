@@ -17,7 +17,7 @@ import { faces } from "../scene.js";
 import { eCap, smdC, smdR } from "../parts.js";
 import { AI_LINK, trimVia } from "../board.js";
 import { Q, ROLL, seen } from "../orientation.js";
-import { during, fits, mkG, mkWait } from "./kit.js";
+import { SW_MONO, during, mkG, mkWait, swFit } from "./kit.js";
 
 /* tween bound to the Software face's own run counter (cancelled when the face is torn down) */
 const swAnim = (gen, dur, fn, ease = eio) => during(() => gen === SW.gen, dur, fn, ease);
@@ -142,23 +142,6 @@ const SWARM = { L1: 70, L2: 66, H: 39, grip: 16 }; // same build as the factory'
 const SW_REST = [Math.PI, 20, 88]; // arm pose at rest: [turntable angle, reach, wrist height]
 const swLerp = (a, b, t) => a + (b - a) * t;
 
-/* Labels on this face are sized by measurement: each one gets the largest size (up to `max`) that fits its width */
-const SW_BODY = "'Chakra Petch', system-ui, sans-serif",
-  SW_MONO = "'Share Tech Mono', ui-monospace, monospace";
-function swFit(el, text, w, max, o = {}) {
-  const f = { min: 6, wt: 600, fam: SW_BODY, ls: 0.06, ...o, max },
-    sz = fits(text, w, f);
-  el.textContent = text;
-  if (el.inside) {
-    // lettering of a drawing
-    el.setAttribute("font-size", sz.toFixed(2));
-    el.setAttribute("letter-spacing", (f.ls * sz).toFixed(2));
-  } else {
-    el.style.fontSize = sz.toFixed(2) + "px";
-    el.style.letterSpacing = f.ls + "em";
-  }
-  return el;
-}
 /* a small IC: body, pin-1 dot, pins on the sides that carry copper, its name on top */
 function swIC(st, o) {
   (o.l || []).forEach(y => box(st, o.x - 5, y - 2, 6, 4, 1.5, "ic-pin"));

@@ -314,6 +314,7 @@ quick.animate = (p, frames, o) => {
       a: track("opacity", null),
       t: -(o.delay || 0),
       dur: o.duration,
+      n: o.iterations || 1,
       ease: easing(o.easing || "linear"),
       cancel() {
         if (p.runs !== run) return;
@@ -335,12 +336,12 @@ function stepRun(p, dt) {
   const r = p.runs;
   r.t += dt;
   if (r.t < 0) return true;
-  if (r.t >= r.dur) {
+  if (r.t >= r.dur * r.n) {
     r.cancel();
     if (r.onfinish) r.onfinish();
     return false;
   }
-  const u = r.ease(r.t / r.dur),
+  const u = r.ease((r.t / r.dur) % 1),
     at = l => {
       const [, x, y, k] = around(l, u);
       return x.v + (y.v - x.v) * k;

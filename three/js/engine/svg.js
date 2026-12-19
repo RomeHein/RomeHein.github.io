@@ -128,18 +128,18 @@ function paintOf(ctx, v, n, s, root) {
   let g = byId(root, url[1]);
   for (const r of DEFS.roots) g = g || byId(r, url[1]);
   if (!g) return null;
-  const user = g.attrs.gradientUnits === "userSpaceOnUse",
-    [bx, by, bw, bh] = user ? [0, 0, 1, 1] : boundsOf(n),
+  const a = g.attrs || {},
+    round = !/^linear/i.test(g.tag),
+    box = a.gradientUnits === "userSpaceOnUse" ? null : boundsOf(n),
+    [bx, by, bw, bh] = box && !round ? box : [0, 0, 1, 1],
     at = (k, d) => {
-      const t = g.attrs[k] ?? d;
+      const t = a[k] ?? d;
       return String(t).endsWith("%") ? parseFloat(t) / 100 : +t;
-    },
-    X = k => bx + k * bw,
-    Y = k => by + k * bh;
-  const f =
-    g.tag === "linearGradient" || g.tag === "lineargradient"
-      ? ctx.createLinearGradient(X(at("x1", 0)), Y(at("y1", 0)), X(at("x2", 1)), Y(at("y2", 0)))
-      : ctx.createRadialGradient(X(at("cx", 0.5)), Y(at("cy", 0.5)), 0, X(at("cx", 0.5)), Y(at("cy", 0.5)), at("r", 0.5) * Math.max(bw, bh));
+    };
+  const f = round
+    ? ctx.createRadialGradient(at("cx", 0.5), at("cy", 0.5), 0, at("cx", 0.5), at("cy", 0.5), at("r", 0.5))
+    : ctx.createLinearGradient(bx + at("x1", 0) * bw, by + at("y1", 0) * bh, bx + at("x2", 1) * bw, by + at("y2", 0) * bh);
+  if (round && box) f.box = box; // a round one follows its shape's box: an ellipse (see flood)
   for (const k of g.kids) {
     if (k.tag !== "stop") continue;
     const c = rgba(sub(k.attrs["stop-color"] || "#000", s.vars) ?? "#000"),
@@ -149,6 +149,17 @@ function paintOf(ctx, v, n, s, root) {
     f.addColorStop(Math.min(1, Math.max(0, u)), css([c[0], c[1], c[2], c[3] * (o == null ? 1 : +o)]));
   }
   return f;
+}
+/* a shape filled with a paint; a round gradient is stretched to the shape's box */
+function flood(ctx, p, paint) {
+  ctx.fillStyle = paint;
+  if (!paint.box) return ctx.fill(p);
+  const [x, y, w, h] = paint.box,
+    q = new Path2D();
+  if (!w || !h) return;
+  q.addPath(p, new DOMMatrix([1 / w, 0, 0, 1 / h, -x / w, -y / h]));
+  ctx.transform(w, 0, 0, h, x, y);
+  ctx.fill(q);
 }
 /* drop-shadow() filters as canvas shadows: [{ x, y, blur, color }]; `ink` is what currentColor stands for */
 export function dropShadows(filter, ink) {
@@ -199,8 +210,7 @@ function draw(ctx, n, up, root, k, glow) {
           if (fill) {
             ctx.save();
             if (s.fillOpacity != null) ctx.globalAlpha *= +s.fillOpacity;
-            ctx.fillStyle = fill;
-            ctx.fill(p);
+            flood(ctx, p, fill);
             ctx.restore();
           }
           if (line && len(s.strokeWidth)) {
@@ -211,8 +221,10 @@ function draw(ctx, n, up, root, k, glow) {
             ctx.lineCap = s.strokeLinecap;
             ctx.lineJoin = s.strokeLinejoin;
             if (s.strokeDasharray && s.strokeDasharray !== "none") {
-              ctx.setLineDash((String(s.strokeDasharray).match(NAN) || []).map(Number));
-              ctx.lineDashOffset = parseFloat(s.strokeDashoffset) || 0;
+              // pathLength: dashes count in shares of the path
+              const u = n.attrs.pathLength ? polyline(n.attrs.d).len / n.attrs.pathLength : 1;
+              ctx.setLineDash((String(s.strokeDasharray).match(NAN) || []).map(v => v * u));
+              ctx.lineDashOffset = (parseFloat(s.strokeDashoffset) || 0) * u;
             }
             ctx.stroke(p);
             ctx.restore();

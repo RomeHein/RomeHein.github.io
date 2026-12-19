@@ -91,6 +91,16 @@ const MAKE = {
   scaleY: y => scale(1, y),
   scaleZ: z => scale(1, 1, z),
   scale3d: (x, y, z) => scale(x, y, z),
+  rotate3d(x, y, z, a) {
+    const n = Math.hypot(x, y, z) || 1,
+      c = Math.cos(a * D),
+      s = Math.sin(a * D),
+      k = 1 - c;
+    x /= n;
+    y /= n;
+    z /= n;
+    return [c + x * x * k, x * y * k + z * s, x * z * k - y * s, x * y * k - z * s, c + y * y * k, y * z * k + x * s, x * z * k + y * s, y * z * k - x * s, c + z * z * k, 0, 0, 0];
+  },
   skewX: a => [1, 0, 0, Math.tan(a * D), 1, 0, 0, 0, 1, 0, 0, 0],
   matrix: (a, b, c, d, x, y) => [a, b, 0, c, d, 0, 0, 0, 1, x, y, 0],
   matrix3d: (...m) => [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14]],

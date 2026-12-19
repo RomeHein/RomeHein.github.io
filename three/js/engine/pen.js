@@ -236,6 +236,30 @@ export class Pen {
     for (let i = 1, n = pts.length; i < n; i++)
       this.line(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, color, (i === 1 ? ends & 1 : 0) | (i === n - 1 ? ends & 2 : 0));
   }
+  /* a line through many close points, in one piece (path()'s segments would overlap where it turns), its edges soft */
+  ribbon(pts, w, color) {
+    const n = pts.length,
+      none = [...color.slice(0, 3), 0],
+      rows = [
+        [-w / 2 - 0.5, none],
+        [-w / 2 + 0.5, color],
+        [w / 2 - 0.5, color],
+        [w / 2 + 0.5, none],
+      ],
+      edge = pts.map(([x, y], i) => {
+        const a = pts[Math.max(0, i - 1)],
+          b = pts[Math.min(n - 1, i + 1)],
+          dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          l = Math.hypot(dx, dy) || 1;
+        return rows.map(([d, c]) => [x - (dy / l) * d, y + (dx / l) * d, c]);
+      });
+    for (let i = 1; i < n; i++)
+      for (let j = 1; j < 4; j++) {
+        this.tri(edge[i - 1][j - 1], edge[i - 1][j], edge[i][j]);
+        this.tri(edge[i - 1][j - 1], edge[i][j], edge[i][j - 1]);
+      }
+  }
   /* a disc shaded from its centre: c0 → c1 (at `s`, 0…1) → c2 at its edge */
   disc(x, y, r, c0, c2 = c0, c1 = null, s = 0) {
     const o = this.one(DISC, x, y, r, 0, 0, c1 ? s : 0),

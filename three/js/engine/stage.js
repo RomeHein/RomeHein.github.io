@@ -136,9 +136,10 @@ export const stages = [];
 
 export class Stage {
   /* `root`: the part everything hangs from; `light`: the uniforms it shares with others ({ uLight, uCam, uFade });
-     `rig`: the group that moves it (view.js) */
-  constructor(name, root, light, rig, { k = 2, order = 0 } = {}) {
+     `rig`: the group that moves it (view.js); `room`: the side of its textures, when it has little to show */
+  constructor(name, root, light, rig, { k = 2, order = 0, room } = {}) {
     this.name = name;
+    this.room = room;
     this.root = root;
     this.rig = rig;
     this.k = k;
@@ -156,7 +157,7 @@ export class Stage {
     stages.push(this);
   }
   build() {
-    this.atlas = new Atlas(this.k);
+    this.atlas = new Atlas(this.k, this.room);
     const u = this.u,
       pages = this.atlas.uniforms;
     this.boxes = new Batch(BOXGEO, [...FRAME, ["iMisc", 2]], ["iTop", "iSide", "iLit"], [boxMaterial(u)], 0);

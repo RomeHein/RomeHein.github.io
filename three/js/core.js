@@ -5,7 +5,7 @@
 export { Part, div, box, cyl, px, textPart } from "./engine/part.js";
 export { onFrame, offFrame, tween, clock } from "./engine/motion.js";
 export { view, hurry } from "./engine/view.js";
-export { capture, onPlane, pick } from "./engine/input.js";
+export { capture, onPlane, outlineOf, pick, toClient, toWorld } from "./engine/input.js";
 import { clock } from "./engine/motion.js";
 import { html } from "./scene.js";
 

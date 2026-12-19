@@ -14,6 +14,26 @@ export function toWorld(clientX, clientY) {
   const r = view.canvas.getBoundingClientRect();
   return [(clientX - r.left - view.tx) / view.s, (clientY - r.top - view.ty) / view.s];
 }
+/* …and back */
+export function toClient(X, Y) {
+  const r = view.canvas.getBoundingClientRect();
+  return [r.left + view.tx + X * view.s, r.top + view.ty + Y * view.s];
+}
+/* where a part shows, in the window: the box around it (what faces the viewer keeps its size) */
+export function outlineOf(p) {
+  const m = mul(p.stage.rig.at, p.world),
+    turns = p.vars["--faces"] === "3",
+    k = Math.hypot(m[0], m[1], m[2]),
+    [cx, cy] = apply(m, p.w / 2, p.h / 2, 0),
+    at = turns
+      ? [-1, 1].map(s => [cx + (s * k * p.w) / 2, cy + (s * k * p.h) / 2])
+      : [[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]].map(q => apply(m, ...q, 0)),
+    X = at.map(q => q[0]),
+    Y = at.map(q => q[1]),
+    [left, top] = toClient(Math.min(...X), Math.min(...Y)),
+    [right, bottom] = toClient(Math.max(...X), Math.max(...Y));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
 /* the ray through a point of the world, in a frame: where it starts and where it goes */
 function rayIn(m, X, Y) {
   const i = invert(m),

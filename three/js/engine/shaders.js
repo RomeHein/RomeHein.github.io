@@ -102,6 +102,7 @@ export const cylMaterial = (u, pages) =>
         if (w.x < 0.0) w = -w;
         vec3 n = normalize(mat3(modelViewMatrix) * turn(vec3(normal.xy, 0.0)));
         bool flat_ = iMisc.w > 1.5; // glass: only its outline, a card across its axis
+        if (flat_ && normal.z < -0.5) { ${NOWHERE}; return; } // …with no bottom
         vAway = vBody > 0.5 && !flat_ ? -n.z : 0.0;
         float across = 0.5 + 0.5 * dot(n, w);
         vRect = iUvA;

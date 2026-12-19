@@ -24,9 +24,9 @@ function texture(image) {
 const BLANK = texture(canvas(1, 1));
 
 export class Atlas {
-  constructor(k) {
+  constructor(k, size = sizeFor(k)) {
     this.k = k; // pixels per CSS pixel
-    this.size = sizeFor(k);
+    this.size = size;
     this.pages = [];
     this.uniforms = {};
     for (let i = 0; i < MAX_PAGES; i++) this.uniforms["uP" + i] = { value: BLANK };

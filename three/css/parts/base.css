@@ -37,6 +37,21 @@
   color: var(--ink);
   font-family: var(--f-body);
 }
+/* the holograms' lettering, over the cube (faces/kit.js: Caption) */
+.words {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 900px;
+  pointer-events: none;
+}
+.word {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 400 8px var(--f-mono);
+}
 /* ---------------- faces ---------------- */
 .face {
   position: absolute;

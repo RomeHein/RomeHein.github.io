@@ -130,6 +130,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
+  will-change: transform; /* (a surface of its own: it turns without being painted again) */
   background:
     radial-gradient(circle, #2e3278 0 42%, transparent 43%),
     repeating-conic-gradient(from 0deg, #9aa1c8 0 7deg, #3a3f8a 7deg 15deg);
@@ -365,7 +366,11 @@
 .mk-shell > .cyl-top {
   box-shadow: inset 0 0 0 1px #7f86d4;
 }
+/* the edge of its foot */
 .mk-shell > .cyl-bot {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   box-shadow: 0 0 0 0.8px #2b2f78;
 }
 .mk-shell .cyl-body::after {
@@ -375,24 +380,31 @@
   pointer-events: none;
   background: repeating-linear-gradient(0deg, rgba(20, 24, 80, 0.06) 0 1px, transparent 1px 2.5px);
 }
+/* the nose cone: its outline across its axis, 24px tall, then 9.2px straight down behind the can's near edge
+   (maker.js: mkSection) */
+.mk-cone {
+  --flat: 1;
+}
 .mk-cone .cyl-body {
   clip-path: polygon(
     50% 0,
-    58% 6%,
-    68% 18%,
-    79% 36%,
-    89% 60%,
-    96% 82%,
+    58% 1.44px,
+    68% 4.32px,
+    79% 8.64px,
+    89% 14.4px,
+    96% 19.68px,
+    100% 24px,
     100% 100%,
     0 100%,
-    4% 82%,
-    11% 60%,
-    21% 36%,
-    32% 18%,
-    42% 6%
+    0 24px,
+    4% 19.68px,
+    11% 14.4px,
+    21% 8.64px,
+    32% 4.32px,
+    42% 1.44px
   );
   background:
-    linear-gradient(180deg, #ff6fd8 0 9%, #23286e 9% 18%, transparent 18%),
+    linear-gradient(180deg, #ff6fd8 0 2.16px, #23286e 2.16px 4.32px, transparent 4.32px),
     linear-gradient(90deg, var(--cs0) 0%, var(--cs1) 45%, var(--cs2) 78%, var(--cs1) 100%);
 }
 /* bands and seams: the front half of the rim ellipse at that height */
@@ -455,39 +467,40 @@
     inset 0 1px 2px #000;
 }
 .mk-sec0 .mk-bay {
-  bottom: 1px;
+  bottom: 1.6px;
 }
 .mk-sec2 .mk-bay {
-  bottom: 1.5px;
+  bottom: 2.7px; /* (on the cone's card, which starts 1.2px below the section) */
   height: 5px;
 }
 .mk-bay .pcb {
   position: absolute;
   inset: 1px;
   opacity: 0;
-  transition: opacity 0.3s;
   background:
     linear-gradient(90deg, transparent 0 18%, #e3c37a 18% 24%, transparent 24% 62%, #1b1d2e 62% 86%, transparent 86%) 0
       70%/100% 45% no-repeat,
     linear-gradient(0deg, transparent 0 40%, #e3c37a 40% 52%, transparent 52%),
     #1f7a46;
 }
-.mk-bay .led {
+.mk-bay.on .pcb {
+  opacity: 1;
+}
+/* the board's LED: it stands right in front of the shell */
+.mk-bayled {
+  --faces: 3;
   position: absolute;
-  right: 1.5px;
-  top: 1.5px;
+  left: 10.4px;
+  top: 6.1px;
   width: 2px;
   height: 2px;
   border-radius: 50%;
   background: #ff6fd8;
-  opacity: 0;
-}
-.mk-bay.on .pcb {
-  opacity: 1;
-}
-.mk-bay.on .led {
-  opacity: 1;
   box-shadow: 0 0 3px #ff6fd8;
+  visibility: hidden;
+}
+.mk-bayled.on {
+  visibility: inherit;
   animation: blink 1s steps(1) infinite;
 }
 .mk-antled {
@@ -548,6 +561,7 @@
 /* the consoles' names, printed like the machines' (.sw-name, see nameOnFace), and the lamps' legends */
 .mr-label {
   position: absolute;
+  z-index: 2; /* over the light of a console's side */
 }
 .mr-legend {
   position: absolute;
@@ -561,6 +575,7 @@
 .mr-pilot {
   --lc: #ffb547;
   position: absolute;
+  will-change: transform; /* (surfaces of their own: what changes on a panel doesn't paint all of it again) */
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -585,6 +600,7 @@
 /* the printer's display (a VFD: glowing teal letters behind dark glass) and the print's progress bar */
 .mr-vfd {
   position: absolute;
+  will-change: transform;
   display: grid;
   place-items: center;
   border-radius: 1px;
@@ -599,6 +615,7 @@
 }
 .mr-bar {
   position: absolute;
+  will-change: transform;
   border-radius: 0.5px;
   background: #0a0b28;
   box-shadow: 0 0 0 0.6px #6a6f9e;
@@ -611,8 +628,15 @@
   filter: drop-shadow(0 0 1.5px #ffb547);
 }
 /* the copper from the desk to a machine lights up while that machine is at work */
-.face-svg .fx-tr.mr-on {
+.mr-wire {
+  fill: none;
   stroke: rgba(127, 243, 255, 0.42);
+  stroke-width: 3.5;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.mr-wire.mr-on {
+  opacity: 1;
 }
 /* the chips' names, turned to read from the viewer */
 .mk-ic-name {
@@ -679,6 +703,7 @@
 }
 .mr-spokes {
   position: absolute;
+  backface-visibility: hidden;
   inset: 2.6px;
   border-radius: 50%;
   background:
@@ -730,12 +755,15 @@
   stroke-width: 1.1;
   stroke-linecap: round;
 }
-.mr-coilc .hot {
+.mr-coilc > .hot {
   opacity: 0;
   transition: opacity 0.4s;
 }
-.mr-gen.run .mr-coilc .hot {
+.mr-gen.run .mr-coilc > .hot {
   opacity: 1;
+}
+.mr-coilc > .coil {
+  will-change: opacity; /* in front of the haze */
 }
 /* …and its rings' edges lit */
 .mr-gen.run .mr-coilc .ring {
@@ -752,12 +780,10 @@
   overflow: visible;
   transform: translateZ(0.25px);
   pointer-events: none;
+  transition: fill 0.6s; /* (from one picture to the other) */
 }
 .mr-power .fx-tr {
   stroke: rgba(150, 136, 255, 0.45);
-  transition:
-    stroke 0.6s,
-    filter 0.6s;
 }
 .mr-power.live .fx-tr {
   stroke: rgba(127, 243, 255, 0.7);
@@ -784,11 +810,6 @@
 .mk-btn {
   pointer-events: auto;
   cursor: pointer;
-}
-.mk-btn .cyl-body {
-  transition:
-    height 0.09s ease-out,
-    top 0.09s ease-out;
 }
 .mk-btn .cyl-top {
   background: radial-gradient(circle at 38% 32%, #fff 0 6%, var(--ct) 34%, var(--cs1) 100%);
@@ -833,21 +854,16 @@
 }
 /* round things drawn on cards that face the camera (see mrCard): the nixie tubes, the generator's coil */
 .mr-card {
+  --faces: 3;
   position: absolute;
-  --bb: atan2(
-    calc(-1 * (var(--vx) * cos(var(--R)) + var(--vy) * sin(var(--R)))),
-    calc(var(--vy) * cos(var(--R)) - var(--vx) * sin(var(--R)))
-  );
-  --el: atan2(var(--vz), sqrt(calc(var(--vx) * var(--vx) + var(--vy) * var(--vy))));
-  backface-visibility: visible;
   pointer-events: none;
 }
-.mr-card > svg {
+.mr-card > svg,
+.mr-card > .sheet {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
 }
 /* the nixie tubes (in the tower's sockets): glass like the tower's, the mesh anode, the dark digits, the letter */
 .mr-nx .mesh {
@@ -872,7 +888,7 @@
   color: rgba(170, 140, 120, 0.22);
   -webkit-text-stroke: 0.4px rgba(200, 170, 150, 0.3);
 }
-.mr-nx .lit {
+.mr-nx > .lit {
   opacity: 0;
   color: #ffd9a8;
   text-shadow:
@@ -882,25 +898,23 @@
     0 0 14px #ff6a00;
   transition: opacity 0.4s;
 }
-.mr-nx .glow,
-.mr-nx .bloom {
+.mr-nx > .glow {
   opacity: 0;
   transition: opacity 0.4s;
 }
-.mr-nx.on .lit {
+.mr-nx.on > .lit {
   opacity: 1;
   animation: hum 3.2s ease-in-out infinite;
 }
-.mr-nx.on .glow {
-  opacity: 0.9;
-}
-.mr-nx.on .bloom {
+.mr-nx.on > .glow {
   opacity: 1;
 }
-.mr-nx.on.flick .lit,
-.mr-nx.on.flick .glow,
-.mr-nx.on.flick .bloom {
+.mr-nx.on.flick > .lit,
+.mr-nx.on.flick > .glow {
   animation: flick 0.7s steps(1, end);
+}
+.mr-nx > .shine {
+  will-change: opacity; /* in front of the letter */
 }
 .mr-nx-halo {
   position: absolute;
@@ -933,6 +947,7 @@
 }
 .mr-hit {
   position: absolute;
+  will-change: transform; /* (nothing to see: a surface to touch) */
 }
 .mr-hit + .mr-hit,
 .mr-desk .rb-cap {
@@ -961,15 +976,11 @@
 }
 /* the knob: a ball, so a camera-facing disc (see .led-cap) */
 .mr-ball {
+  --faces: 3;
+  --k: 2;
   position: absolute;
   border-radius: 50%;
-  backface-visibility: visible;
-  --bb: atan2(
-    calc(-1 * (var(--vx) * cos(var(--R)) + var(--vy) * sin(var(--R)))),
-    calc(var(--vy) * cos(var(--R)) - var(--vx) * sin(var(--R)))
-  );
-  --el: atan2(var(--vz), sqrt(calc(var(--vx) * var(--vx) + var(--vy) * var(--vy))));
-  transform: translateZ(13px) rotateZ(var(--bb)) rotateX(calc(var(--el) - 90deg));
+  transform: translateZ(13px);
   background:
     radial-gradient(circle at 36% 30%, rgba(255, 255, 255, 0.8) 0 7%, rgba(255, 255, 255, 0.2) 18%, transparent 32%),
     radial-gradient(circle at 50% 60%, #ff7ad6 0%, #e0409f 55%, #8a1d63 100%);
@@ -1018,7 +1029,7 @@
   pointer-events: none;
 }
 .mr-ghost.bad {
-  border-color: #ff6f91;
+  border: 1.2px dashed #ff6f91;
   background: rgba(255, 111, 145, 0.16);
   box-shadow: 0 0 10px rgba(255, 111, 145, 0.5);
 }
@@ -1112,6 +1123,7 @@
   --ct: #2b2f78;
 }
 .mr-root {
+  --flat: 1; /* its outline across its axis */
   --cs0: #9a3d0a;
   --cs1: #ff8a2a;
   --cs2: #ffc27a;

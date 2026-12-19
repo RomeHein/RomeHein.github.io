@@ -153,7 +153,12 @@ function surface(ctx, o, w, h, k) {
     r = radii(o.borderRadius, w, h);
   outline(shape, 0, 0, w, h, r);
   boxShadows(ctx, o.boxShadow, w, h, o.borderRadius, k, false);
-  if (o.background) background(ctx, o.background, w, h, k, shape);
+  if (o.background) {
+    const b = o.border && o.background.includes("padding-box") ? parseFloat(o.border) || 0 : 0,
+      inner = b ? new Path2D() : null;
+    if (b) outline(inner, b, b, w - 2 * b, h - 2 * b, radii(o.borderRadius, w, h, -b));
+    background(ctx, o.background, w, h, k, shape, b, inner);
+  }
   boxShadows(ctx, o.boxShadow, w, h, o.borderRadius, k, true);
   border(ctx, o, w, h);
 }

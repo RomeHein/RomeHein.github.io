@@ -29,7 +29,7 @@ html.join(ground);
 
 /* ---------------- where things stand ---------------- */
 /* depths that keep the layers apart (nothing shows them: the camera looks straight on) */
-export const DEPTH = { back: -2400, tower: -1500, glass: -850, cube: 0, front: 2300 };
+export const DEPTH = { back: -2400, tower: -1500, glass: -850, cube: 0, words: 1700, front: 2300 };
 export const AT = { tower: [175, 625], cube: [600, 634] };
 const m = str => build(steps(str));
 export const VIEW = `rotateX(${ISO / D2R}deg) rotateY(45deg)`;
@@ -37,6 +37,7 @@ export const towerRig = rig(),
   glassRig = rig(),
   cubeRig = rig(),
   backRig = rig(),
+  wordsRig = rig(),
   frontRig = rig();
 const nowhere = [9, 10]; // no fade
 /* light and camera, in the frame of what they light; what fades out (view.js) */
@@ -54,6 +55,7 @@ export function placeTower(dy = 0) {
 }
 placeTower();
 backRig.set12(m(`translateZ(${DEPTH.back}px)`));
+wordsRig.set12(m(`translateZ(${DEPTH.words}px)`));
 frontRig.set12(m(`translateZ(${DEPTH.front}px)`));
 
 /* ---------------- stages ---------------- */
@@ -88,6 +90,10 @@ export const board = faces.top.wall,
   mobGroup = faces.left.group,
   makGroup = faces.back.group,
   swGroup = faces.right.group;
+
+/* lettering that floats over the cube with the holograms (kit.js: caption), in the world's own frame */
+export const words = div("words", world);
+at("words", words, lights(nowhere), wordsRig, { order: 9.47, room: 1024 });
 
 /* the cubes around: behind everything, and one in front */
 export const bgBack = div("bg-cubes back", world),

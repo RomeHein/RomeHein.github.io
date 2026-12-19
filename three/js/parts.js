@@ -39,7 +39,7 @@ export function chamferBox(parent, x, y, w, d, h, c, cls, z = 0) {
   return { r, t };
 }
 
-const SCREW =
+export const SCREW =
   '<svg viewBox="0 0 10 10" fill="none" stroke="#3b419c" stroke-width="1.2"><circle cx="5" cy="5" r="4"/><path d="M5 2.2v5.6M2.2 5h5.6"/></svg>';
 /* push-button base: a plate standing on four legs, X screws in the corners */
 export function buttonBase(parent, x, y, s) {

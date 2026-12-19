@@ -719,7 +719,7 @@ quick.transform = (p, v) => {
   if (p.todo & STYLE) return false;
   if (!p.layer) return alone(p);
   p.cs.transform = v;
-  p.tf = transform(v, p.w, p.h);
+  p.tf = p.tf0 = transform(v, p.w, p.h); // (tf0: where it goes back to after an animation)
   p.mark(MOVED);
   return true;
 };
@@ -732,7 +732,7 @@ quick.opacity = (p, v) => {
   if (p.todo & STYLE) return false;
   if (!p.layer) return alone(p);
   p.cs.opacity = v;
-  p.a = v;
+  p.a = p.a0 = v;
   p.mark(MOVED);
   return true;
 };

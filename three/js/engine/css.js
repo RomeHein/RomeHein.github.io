@@ -332,11 +332,20 @@ function layers(str) {
       .replace(/(no-repeat|repeat-x|repeat-y|repeat)/, "")
       .split("/")
       .map(s => split(s, " "));
-    return { image: l.slice(0, i), pos, size, once: /no-repeat/.test(rest), border: /border-box/.test(l.slice(i)) };
+    return { image: l.slice(0, i), pos, size, once: /no-repeat/.test(rest), inside: /padding-box/.test(l.slice(i)) };
   });
 }
-export function background(ctx, str, w, h, k, shape) {
+/* `b`, `inner`: the border's width and the outline inside it, for the layers that stop there (padding-box) */
+export function background(ctx, str, w, h, k, shape, b = 0, inner = null) {
   for (const L of layers(str).reverse()) {
+    if (L.inside && b) {
+      ctx.save();
+      ctx.clip(inner);
+      ctx.translate(b, b);
+      flood(ctx, gradient(ctx, L.image, w - 2 * b, h - 2 * b, k), 0, 0, w - 2 * b, h - 2 * b);
+      ctx.restore();
+      continue;
+    }
     if (L.color) {
       ctx.fillStyle = css(rgba(L.color));
       ctx.fill(shape);
@@ -503,9 +512,15 @@ export function border(ctx, o, w, h) {
     }
   }
   if (o.borderBottom) {
-    const [b, , c] = read(o.borderBottom);
+    const [b, , c] = read(o.borderBottom),
+      r = radii(o.borderRadius, w, h);
     ctx.fillStyle = css(rgba(c));
-    ctx.fillRect(0, h - b, w, b);
+    if (!r) return ctx.fillRect(0, h - b, w, b);
+    // round corners: a crescent, between the outline and the same one stopped at the border
+    const moon = new Path2D();
+    outline(moon, 0, 0, w, h, r);
+    outline(moon, 0, 0, w, h - b, [r[0], r[1], [r[2][0], Math.max(0, r[2][1] - b)], [r[3][0], Math.max(0, r[3][1] - b)]]);
+    ctx.fill(moon, "evenodd");
   }
 }
 
