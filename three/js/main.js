@@ -14,8 +14,8 @@ import { buildBgCubes } from "./background.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
 import { applyQ, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
-import { glassStage, towerStage } from "./scene.js";
-import { stages } from "./engine/stage.js";
+import { faces, glassStage, towerStage } from "./scene.js";
+import { soon, stages } from "./engine/stage.js";
 import { createView, fit, run, sharpness } from "./engine/view.js";
 import { listen } from "./engine/input.js";
 import { forgetText } from "./engine/layout.js";
@@ -50,6 +50,8 @@ export async function select(i, press = false) {
   switches.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
   renderPanel(i === HAL ? -1 : i);
   setHash(i === HAL ? -1 : i);
+  const face = i === HAL ? "bottom" : FACES[i];
+  if (face) soon(faces[face].stage);
 
   // 0) a topic face is up: roll the board back on top first
   if (!isHome()) {
@@ -70,7 +72,7 @@ export async function select(i, press = false) {
   // 1) the core chip fires and a pulse runs through every track in the module's colour
   if (press && i >= 0 && i !== HAL) pressKnob(modules[i]._knob, 6);
   chipFlash(color);
-  wave(color, i === HAL ? ["top"] : i >= 0 ? ["top", FACES[i]] : ["top", "front", "left"]);
+  wave(color, i === HAL ? ["top"] : i >= 0 ? ["top", face] : ["top", "front", "left"]);
   blinkScreenLeds(color);
   if (i < 0) {
     setLed("pink", false);
@@ -79,7 +81,6 @@ export async function select(i, press = false) {
   await sleep(650);
   if (my !== seqId) return;
   // 2) the cube rolls over the module's edge: the topic's own face comes up on top (HAL's: it turns right over)
-  const face = i === HAL ? "bottom" : FACES[i];
   setLed("pink", true);
   if (face === "front") aiOpen();
   if (face === "back") setTimeout(() => my === seqId && makOpen(), reduce ? 0 : 950);

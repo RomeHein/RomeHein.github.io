@@ -68,10 +68,12 @@ export function trimVia(p, vs, ve, r = 5.5) {
   return q;
 }
 export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/* where a list of numbers starts and ends, with room for the tracks' width */
+const ends = l => [Math.floor(Math.min(...l)) - 4, Math.ceil(Math.max(...l)) + 4];
 export function buildTraces() {
   let pads = "",
     base = "",
-    feeds = ["", "", "", ""],
+    feeds = TOPICS.map(() => ({ ink: "", at: [] })),
     vias = "",
     pulses = [];
   // chip pads: 9 per side, pink on the west/north, teal on the east/south (as in the original)
@@ -89,8 +91,10 @@ export function buildTraces() {
     });
     const tp = trimVia(n.p, n.vs, n.ve);
     const el = `<path class="tr" d="${pathD(tp)}"/>`;
-    if (n.f) feeds[n.t] += el + `<path class="flow" d="${pathD(tp)}"/>`;
-    else base += el;
+    if (n.f) {
+      feeds[n.t].ink += el + `<path class="flow" d="${pathD(tp)}"/>`;
+      feeds[n.t].at.push(...tp);
+    } else base += el;
     if (n.vs) vias += `<circle class="via" cx="${n.p[0][0]}" cy="${n.p[0][1]}" r="5.5"/>`;
     if (n.ve) {
       const q = n.p[n.p.length - 1];
@@ -106,10 +110,17 @@ export function buildTraces() {
     pads +
     reg +
     base +
-    feeds.map((g, t) => `<g class="feed" id="feed${t}">${g}</g>`).join("") +
     vias +
     `<g class="pulses">${pulses.map(q => `<path class="pulse" d="${q.d}"/>`).join("")}</g>`;
-  TOPICS.forEach((t, i) => s.querySelector("#feed" + i).style.setProperty("--c", t.color));
+  // a topic's own tracks, in a drawing of their own: they light up without the whole board being painted again
+  feeds.forEach(({ ink, at }, i) => {
+    const [x0, x1] = ends(at.map(p => p[0])),
+      [y0, y1] = ends(at.map(p => p[1])),
+      f = div("board-svg feed", board, { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, "svg");
+    f.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+    f.innerHTML = ink;
+    f.style.setProperty("--c", TOPICS[i].color);
+  });
   s.querySelectorAll(".pulse").forEach((el, k) => WAVE.push({ el, d0: pulses[k].d0, face: "top" }));
   // copper on the four sides of the cube: the wave continues over the edge
   const exitPt = {

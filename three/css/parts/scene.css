@@ -95,6 +95,7 @@
 }
 .col-shaft .bx-s {
   background-image: repeating-linear-gradient(0deg, transparent 0 30px, rgba(0, 0, 0, 0.18) 30px 32px);
+  --k: 0.5;
 }
 .col-head {
   --t: #ffb547;

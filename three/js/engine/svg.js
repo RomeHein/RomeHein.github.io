@@ -3,7 +3,7 @@
    canvas: shapes, groups, gradients, clips and text, with their styles
    from the same rules as the rest of the scene.
    ===================================================================== */
-import { cascade, sub } from "./style.js";
+import { cascade, reaches, sub } from "./style.js";
 import { css, rgba, len, shadows, split, font, FONTS } from "./css.js";
 import { transform } from "./mat.js";
 import { TRACK } from "./part.js";
@@ -336,13 +336,14 @@ export function paintSvg(ctx, p, w, h, k) {
   ctx.restore();
 }
 /* what a drawing depends on, for the painter's memory of what it has painted (small ones only: big ones are unique) */
+const PLACED = new Set(["transform", "opacity", "transition", "animation", "left", "top", "width", "height", "zIndex"]); // where it is, not what it shows
 export function svgKey(p) {
   let n = 0;
   const w = q => {
     if (++n > 60) return "";
     const a = [];
     for (const k in q.attrs) a.push(k + "=" + q.attrs[k]);
-    for (const k in q.own) a.push(k + ":" + q.own[k]);
+    for (const k in q.own) if (q !== p || !PLACED.has(k)) a.push(k + ":" + q.own[k]);
     return `<${q.tag}.${[...q.names].join(".")} ${a.join(" ")}>${q.text || ""}${q.kids.map(w).join("")}`;
   };
   const key = w(p);
@@ -350,9 +351,24 @@ export function svgKey(p) {
   const s = p.cs || {};
   return key + "|" + [s.color, s.fill, s.stroke, s.strokeWidth, s.filter].join() + "|" + names(p);
 }
-/* the names around it (rules may look at them) and the colours handed down */
+/* the names around it that rules for what it holds look at, and the colours handed down */
 const names = p => {
+  if (!p.keys || p.keysAt !== p.rev) {
+    p.keysAt = p.rev;
+    p.keys = new Set(["*"]);
+    const add = q => {
+      p.keys.add(q.tag);
+      if (q.id) p.keys.add("#" + q.id);
+      for (const c of q.names) p.keys.add("." + c);
+      q.kids.forEach(add);
+    };
+    p.kids.forEach(add);
+  }
   let s = "";
-  for (let q = p.parent; q; q = q.parent) if (q.names.size) s += "/" + [...q.names].join(".");
+  for (let q = p.parent; q; q = q.parent)
+    for (const c of q.names) {
+      const r = reaches(c);
+      if (r && [...r].some(k => p.keys.has(k))) s += "." + c;
+    }
   return s + "|" + ["--c", "--accent", "--lc", "--wave"].map(k => (p.vars && p.vars[k]) || "").join();
 };

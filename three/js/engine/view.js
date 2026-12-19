@@ -116,7 +116,7 @@ function frame(now) {
 export function step(now) {
   tick(now);
   for (const fn of view.before) fn(now);
-  if (flush(view.renderer)) view.dirty = true;
+  if (flush(view.renderer, now > view.fast ? 4 : 2)) view.dirty = true;
   if (!view.dirty) return;
   view.dirty = false;
   SHARED.uTime.value = now / 1000;

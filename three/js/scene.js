@@ -67,7 +67,7 @@ export const towerLeft = div("face side f-left", tower),
   towerTop = div("face top", tower),
   overlay = div("nx-overlay", world);
 export const towerStage = at("tower", tower, towerLight, towerRig, { order: 1 });
-export const glassStage = at("glass", overlay, lights(nowhere), glassRig, { order: 2 });
+export const glassStage = at("glass", overlay, lights(nowhere), glassRig, { order: 2, room: 1024 });
 
 /* the cube: a stage per face, holding the wall (.cf) and what is built on it */
 const GROUP = { front: "aigroup", left: "mobgroup", back: "makgroup", right: "swgroup" };
@@ -84,7 +84,7 @@ for (const k of FACE_KEYS) {
   faces[k] = { wall, group, wrap, d, l };
 }
 faces.top.wall.setAttribute("id", "board");
-FACE_KEYS.forEach((k, i) => (faces[k].stage = at(k, faces[k].wrap, cubeLight, cubeRig, { order: 3 + i })));
+FACE_KEYS.forEach((k, i) => (faces[k].stage = at(k, faces[k].wrap, cubeLight, cubeRig, { order: 3 + i, room: k === "bottom" ? 512 : undefined })));
 export const board = faces.top.wall,
   aiGroup = faces.front.group,
   mobGroup = faces.left.group,
@@ -98,5 +98,5 @@ at("words", words, lights(nowhere), wordsRig, { order: 9.47, room: 1024 });
 /* the cubes around: behind everything, and one in front */
 export const bgBack = div("bg-cubes back", world),
   bgFront = div("bg-cubes front", world);
-export const backStage = at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0 }),
-  frontStage = at("front", bgFront, lights(nowhere), frontRig, { order: 20 });
+export const backStage = at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0, room: 1024 }),
+  frontStage = at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 512 });

@@ -6,7 +6,7 @@
    nothing else.
    ===================================================================== */
 import * as THREE from "three";
-import { Atlas } from "./atlas.js";
+import { Atlas, load, send } from "./atlas.js";
 import { boxMaterial, cylMaterial, flatMaterial } from "./shaders.js";
 import { Part, FLAT, BOX, CYL, TRACK, SIDES, MOVED, LOOK, SHOW, changed } from "./part.js";
 import { styleAll } from "./layout.js";
@@ -616,8 +616,23 @@ export class Stage {
 /* the parts between the page and the stages: styled, never drawn */
 export const ground = { ground: true, visible: true, relist: false, drop() {} };
 
-/* everything that changed, on the faces that show; the others wait until they do */
-export function flush(renderer) {
+/* The next face to show. What waits on it is painted before it does, a little in each frame: a whole face at once takes
+   longer than a frame */
+let next = null;
+export const soon = s => (next = s);
+function ahead(ms) {
+  const s = next,
+    end = performance.now() + ms;
+  if (!s || s.visible) return void (next = null);
+  s.waiting = s.waiting.filter(([list, p]) => {
+    if (list !== "look" || p.stage !== s || performance.now() > end || load() > 1e6) return true;
+    s.look(p);
+    return false;
+  });
+}
+
+/* everything that changed, on the faces that show; the others wait until they do. `spare`: the time (ms) left for what comes next */
+export function flush(renderer, spare = 0) {
   for (let turn = 0; turn < 6; turn++) {
     styleAll();
     if (!changed.look.length) break;
@@ -630,6 +645,8 @@ export function flush(renderer) {
       else s.look(p);
     }
   }
+  if (spare) ahead(spare);
+  send(renderer);
   const moved = changed.moved;
   changed.moved = [];
   for (const p of moved) {
@@ -665,7 +682,6 @@ export function flush(renderer) {
   for (const s of stages) {
     if (!s.visible) continue;
     if (s.relist) s.sort();
-    s.atlas.upload(renderer);
     for (const b of [s.boxes, s.cyls, s.flats]) {
       if (b.hi >= b.lo) drew = true;
       b.send();
