@@ -656,3 +656,11 @@
     stroke-dashoffset: -18;
   }
 }
+
+/* less motion: the screens and lights keep breathing, nothing runs */
+@media (prefers-reduced-motion: reduce) {
+  .feed.active .flow,
+  .cursor {
+    animation: none;
+  }
+}

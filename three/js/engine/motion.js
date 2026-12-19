@@ -74,7 +74,7 @@ export function transitionOf(cs, ...props) {
   let hit = null;
   for (const t of transitions(cs.transition)) if (t.prop === "all" || props.includes(t.prop)) hit = t;
   if (hit && cs.transitionDuration) hit = { ...hit, dur: ms(cs.transitionDuration) };
-  return hit && hit.dur + hit.delay > 0 && !clock.still ? hit : null;
+  return hit && hit.dur + hit.delay > 0 ? hit : null;
 }
 const alphaOf = cs => (cs.opacity === undefined || cs.opacity === "" ? 1 : Math.min(1, Math.max(0, len(cs.opacity, 1))));
 
@@ -112,7 +112,7 @@ export function restyled(p, was, cs) {
   const key = cs.animation && cs.animation !== "none" ? [cs.animation, cs.animationDelay, cs.animationDuration].join("|") : "";
   if (key !== (p.animKey || "")) {
     p.animKey = key;
-    p.anims = key && !clock.still ? animations(p, cs) : null;
+    p.anims = key ? animations(p, cs) : null;
     p.frames = null;
     p.mixing = null;
     p.a = p.a0;

@@ -14,7 +14,8 @@ export const $ = s => html.querySelector(s);
 export const $$ = s => html.querySelectorAll(s);
 export const el = s => document.querySelector(s);
 
-/* visitors who ask for less motion get every end state, without the animations */
+/* visitors who ask for less motion: every move goes straight to its end, only the lights keep breathing (the rules' own
+   animations) */
 export const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 clock.still = reduce;
 /* easing: in-out cubic, out cubic */

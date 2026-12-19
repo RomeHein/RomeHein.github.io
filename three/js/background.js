@@ -9,11 +9,11 @@ import { ROLL } from "./orientation.js";
 
 export const BGC = { cubes: [], traces: [] };
 const BG_LAYOUT = [
-  { layer: "back", cx: 470, cy: 70, S: 190 },
-  { layer: "back", cx: 930, cy: 118, S: 170 },
-  { layer: "back", cx: 1185, cy: 330, S: 240 },
-  { layer: "back", cx: 1330, cy: 700, S: 260 },
-  { layer: "front", cx: 30, cy: 862, S: 300 },
+  { layer: "back", cx: 470, cy: 70, S: 190, dim: 0.55 },
+  { layer: "back", cx: 930, cy: 118, S: 170, dim: 0.5 },
+  { layer: "back", cx: 1185, cy: 330, S: 240, dim: 0.62 },
+  { layer: "back", cx: 1330, cy: 700, S: 260, dim: 0.6 },
+  { layer: "front", cx: 30, cy: 862, S: 300, dim: 0.85 },
 ];
 const GRADIENTS = `<defs><linearGradient id="bgcLit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2383"/><stop offset=".6" stop-color="#241564"/><stop offset="1" stop-color="#0d0a36"/></linearGradient>
     <linearGradient id="bgcDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1050"/><stop offset="1" stop-color="#05062a"/></linearGradient></defs>`;
@@ -47,19 +47,6 @@ export function buildBgCubes() {
     // traces: a few 45° runs on each visible face, ending on vias
     const G = S / 12,
       paths = [];
-    const run = (map, u0, v0, du, dv, steps) => {
-      const pts = [[u0, v0]];
-      let u = u0,
-        v = v0;
-      for (let i = 0; i < steps; i++) {
-        const diag = rnd() < 0.35;
-        u += diag ? du * G : 0;
-        v += dv * G + (diag ? 0 : 0);
-        if (!diag) v += 0;
-        pts.push([u, v]);
-      }
-      return pts.map(([a, b]) => map(a, b));
-    };
     for (let t = 0; t < 4; t++) {
       // top face, from the far edge inward
       const u0 = G * (2 + Math.floor(rnd() * 8)),
@@ -120,6 +107,7 @@ export function buildBgCubes() {
     const g = div("bgc", c.layer === "front" ? bgFront : bgBack, { left: x0, top: y0, width: w, height: Math.min(hh, 960 - y0) }, "svg");
     g.setAttribute("viewBox", `${x0} ${y0} ${w} ${Math.min(hh, 960 - y0)}`);
     g.innerHTML = GRADIENTS + h;
+    g.style.opacity = c.dim; // (the intro brings them to full light)
     g.querySelectorAll(".bgc-pulse").forEach(el => BGC.traces.push(el));
     BGC.cubes.push({ g, c });
   });
