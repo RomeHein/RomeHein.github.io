@@ -31,6 +31,7 @@ export const view = {
   fast: 0, // until when (ms) every frame of the display is wanted
   draws: 0, // frames drawn so far (tools/ reads it)
   before: [], // called every frame, before the parts are updated: fn(now)
+  sheets: [], // pens that draw apart first (pen.js)
   after: [], // called once a frame is drawn
 };
 view.root.matrixAutoUpdate = false;
@@ -118,6 +119,7 @@ export function step(now) {
   if (!view.dirty) return;
   view.dirty = false;
   SHARED.uTime.value = now / 1000;
+  for (const p of view.sheets) p.paint(view.renderer);
   view.renderer.clear();
   view.renderer.render(view.scene, view.camera);
   view.draws++;

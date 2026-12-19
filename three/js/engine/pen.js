@@ -5,7 +5,8 @@
    y down), and hands them to the GPU as they are: no pixels are painted
    here. Colours are [r, g, b (0…255), opacity]; `add`: what is drawn
    adds up, like a canvas's "lighter" (first they all dim what is behind
-   them, then they all shine: the two passes of `light`).
+   them, then they all shine: the two passes of `light`). With `sheet`, it
+   draws on a sheet of its own, laid over the page in one piece.
    ===================================================================== */
 import * as THREE from "three";
 import { SHARED, OVER } from "./shaders.js";
@@ -14,11 +15,20 @@ import { view } from "./view.js";
 const LINE = 0,
   DISC = 1,
   RING = 2,
+  GLOW = 3, // a line out of focus
   ADD = 4,
   MASK = 8; // only seen through the hole (see `hole`)
 const F = 12, // floats of an instance: iA (its two ends, or centre and radius), iB (width, what it is, ends or stop…), iC (focus)
   C = 12; // bytes: three colours
 
+/* the edge of something blurred: how much of it is left at a distance from where the edge was (in deviations) */
+const HAZE = [
+  [-1.2, 0.88],
+  [0, 0.5],
+  [0.8, 0.21],
+  [1.6, 0.05],
+  [2.4, 0],
+];
 const QUAD = new THREE.BufferGeometry();
 QUAD.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
 QUAD.setIndex([0, 1, 2, 0, 2, 3]);
@@ -34,7 +44,7 @@ float hole(vec2 p) {
   return clamp((1.0 - r) / max(fwidth(r), 1e-5) + 0.5, 0.0, 1.0);
 }`;
 /* what adds up takes two passes over the same geometry: the first only dims what is behind, the second shines
-   (uVeil: which one it is) */
+   (uVeil: 1, 0; -1: on a sheet, all of it adds up) */
 const LIGHT = /* glsl */ `
 uniform float uVeil;
 vec4 light(vec3 c, float a, bool add) {
@@ -42,7 +52,7 @@ vec4 light(vec3 c, float a, bool add) {
     if (!add) discard;
     return vec4(0.0, 0.0, 0.0, a);
   }
-  return vec4(c * a, add ? 0.0 : a);
+  return vec4(c * a, add && uVeil > -0.5 ? 0.0 : a);
 }`;
 const strokes = u =>
   new THREE.ShaderMaterial({
@@ -57,9 +67,9 @@ const strokes = u =>
       void main() {
         float px = 1.0 / (uView.x * uScale), kind = mod(iB.y, 4.0); // a device pixel, in the world's units
         vec2 p;
-        if (kind < 0.5) {
+        if (kind < 0.5 || kind > 2.5) {
           vec2 d = iA.zw - iA.xy;
-          float len = length(d), h = 0.5 * iB.x + px;
+          float len = length(d), h = kind > 2.5 ? 2.4 * iB.z : 0.5 * iB.x + px;
           d = len > 1e-5 ? d / len : vec2(1.0, 0.0);
           vL = vec2(position.x < 0.0 ? -h : len + h, position.y * h);
           p = iA.xy + d * vL.x + vec2(-d.y, d.x) * vL.y;
@@ -84,6 +94,7 @@ const strokes = u =>
       varying vec2 vP, vL;
       flat varying vec4 vA, vB, vC, v0, v1, v2;
       flat varying float vPx;
+      float erf(float x) { float a = abs(x), t = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108))); t *= t; return sign(x) * (1.0 - 1.0 / (t * t)); }
       void main() {
         float kind = mod(vB.y, 4.0), flags = floor(vB.y / 4.0), a;
         vec4 c = v0;
@@ -92,6 +103,10 @@ const strokes = u =>
           float d = end > 0.5 ? length(vec2(max(over, 0.0), vL.y)) : abs(vL.y);
           a = clamp((hw - d) / vPx + 0.5, 0.0, 1.0) * min(1.0, vB.x / vPx);
           if (end < 0.5) a *= clamp(-over / vPx + 0.5, 0.0, 1.0);
+        } else if (kind > 2.5) {
+          // a thin line blurred: a bell across, and one line goes on into the next
+          float k = 0.70711 / vB.z;
+          a = vB.x * 0.39894 / vB.z * exp(-vL.y * vL.y * k * k) * 0.5 * (erf(vL.x * k) - erf((vL.x - vA.x) * k));
         } else if (kind > 1.5) {
           a = clamp((0.5 * vB.x - abs(length(vL) - vA.z)) / vPx + 0.5, 0.0, 1.0) * min(1.0, vB.x / vPx);
         } else {
@@ -140,19 +155,56 @@ const shapes = u =>
     ...OVER,
   });
 
+/* a sheet: light adds up on it until it is white, then it goes over the page; lines may run down it, dimmer */
+const sheetMaterial = u =>
+  new THREE.ShaderMaterial({
+    uniforms: u,
+    vertexShader: /* glsl */ `
+      uniform vec4 uBox; // where it is in the world: its corner, its size
+      varying vec2 vAt;
+      varying float vY;
+      void main() {
+        vec2 p = uBox.xy + position.xy * uBox.zw;
+        vAt = vec2(position.x, 1.0 - position.y);
+        vY = p.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uSheet;
+      uniform vec2 uScan; // where the lines are, by how much they dim
+      varying vec2 vAt;
+      varying float vY;
+      void main() {
+        vec4 c = texture2D(uSheet, vAt);
+        if (c.a < 0.003) discard;
+        gl_FragColor = c * (1.0 - uScan.y * step(fract((vY - uScan.x) / 3.2), 0.375));
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    ...OVER,
+  });
+const CARD = new THREE.BufferGeometry();
+CARD.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+CARD.setIndex([0, 1, 2, 0, 2, 3]);
+
 export class Pen {
-  /* `order`: where it is drawn among the stages (over the cube: 250) */
-  constructor(order = 250) {
+  /* `order`: where it is drawn among the stages (over the cube: 250); `sheet`: everything on it adds up, apart from
+     the page, in the part of the world area() gives */
+  constructor(order = 250, { sheet = false } = {}) {
     this.u = { uHoleAt: { value: new THREE.Vector2() }, uHole: { value: new THREE.Vector4() } };
+    if (sheet) this.setApart(order);
     const mesh = (kind, i, veil) => {
-      const o = new THREE.Mesh(new THREE.BufferGeometry(), kind({ ...this.u, uVeil: { value: veil } }));
+      const m = kind({ ...this.u, uVeil: { value: sheet ? -1 : veil } });
+      if (sheet) m.blendDst = m.blendDstAlpha = THREE.OneFactor;
+      const o = new THREE.Mesh(new THREE.BufferGeometry(), m);
       o.frustumCulled = false;
       o.renderOrder = order + i;
       o.visible = false;
-      view.root.add(o);
+      (sheet ? this.sheet.root : view.root).add(o);
       return o;
     };
-    this.veils = [mesh(shapes, 0, 1), mesh(strokes, 0.1, 1)];
+    this.veils = sheet ? [] : [mesh(shapes, 0, 1), mesh(strokes, 0.1, 1)];
     this.tris = mesh(shapes, 0.5, 0);
     this.mesh = mesh(strokes, 0.6, 0);
     this.alpha = 1; // of everything drawn next, like a canvas's globalAlpha
@@ -181,7 +233,8 @@ export class Pen {
     ["iA", "iB", "iC"].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.fb, 4, 4 * i)));
     ["iC0", "iC1", "iC2"].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.cb, 4, 4 * i, true)));
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.veils[1].geometry = g;
+    this.mesh.geometry = g;
+    if (this.veils[1]) this.veils[1].geometry = g;
   }
   growTris(cap) {
     const g = new THREE.BufferGeometry();
@@ -195,7 +248,62 @@ export class Pen {
     g.setAttribute("aColor", new THREE.BufferAttribute(keep("tc", 4, Float32Array), 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("aAdd", new THREE.BufferAttribute(keep("ta", 1, Float32Array), 1).setUsage(THREE.DynamicDrawUsage));
     this.tris.geometry.dispose();
-    this.tris.geometry = this.veils[0].geometry = g;
+    this.tris.geometry = g;
+    if (this.veils[0]) this.veils[0].geometry = g;
+  }
+  setApart(order) {
+    const s = (this.sheet = {
+      scene: new THREE.Scene(),
+      root: new THREE.Group(),
+      camera: new THREE.OrthographicCamera(0, 1, 0, -1, 1, 5000),
+      target: new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }),
+      box: [0, 0, 1, 1],
+      u: { uSheet: { value: null }, uBox: { value: new THREE.Vector4() }, uScan: { value: new THREE.Vector2() } },
+    });
+    s.root.matrixAutoUpdate = false;
+    s.root.matrix.makeScale(1, -1, 1);
+    s.scene.add(s.root);
+    s.camera.position.z = 2500;
+    s.u.uSheet.value = s.target.texture;
+    s.card = new THREE.Mesh(CARD, sheetMaterial(s.u));
+    s.card.frustumCulled = false;
+    s.card.renderOrder = order;
+    s.card.visible = false;
+    view.root.add(s.card);
+    view.sheets.push(this);
+  }
+  /* the part of the world its sheet covers */
+  area(x0, y0, x1, y1) {
+    this.sheet.box = [x0, y0, x1, y1];
+  }
+  /* lines that run down its sheet: where they are, by how much they dim it */
+  scan(at, dim) {
+    this.sheet.u.uScan.value.set(at, dim);
+  }
+  /* the sheet is drawn (view.js, before the scene) */
+  paint(renderer) {
+    const s = this.sheet;
+    if (!this.fresh || !s.card.visible) return;
+    this.fresh = false;
+    // whole pixels of the screen
+    const k = view.s * view.dpr,
+      px = (v, t, f) => f((v * view.s + t) * view.dpr),
+      [x0, y0, x1, y1] = [px(s.box[0], view.tx, Math.floor), px(s.box[1], view.ty, Math.floor), px(s.box[2], view.tx, Math.ceil), px(s.box[3], view.ty, Math.ceil)],
+      w = Math.max(1, x1 - x0),
+      h = Math.max(1, y1 - y0),
+      x = x0 / k - view.tx / view.s,
+      y = y0 / k - view.ty / view.s;
+    if (s.target.width !== w || s.target.height !== h) s.target.setSize(w, h);
+    s.u.uBox.value.set(x, y, w / k, h / k);
+    Object.assign(s.camera, { left: x, right: x + w / k, top: -y, bottom: -(y + h / k) });
+    s.camera.updateProjectionMatrix();
+    const a = renderer.getClearAlpha();
+    renderer.setRenderTarget(s.target);
+    renderer.setClearAlpha(0);
+    renderer.clear();
+    renderer.render(s.scene, s.camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearAlpha(a);
   }
   /* start again with nothing on it */
   clear() {
@@ -260,6 +368,11 @@ export class Pen {
         this.tri(edge[i - 1][j - 1], edge[i][j], edge[i][j - 1]);
       }
   }
+  /* a thin line out of focus: `w` wide, blurred by `s` (a deviation) */
+  glow(x0, y0, x1, y1, w, s, color) {
+    this.one(GLOW, x0, y0, x1, y1, w, s);
+    this.ink(this.n - 1, 0, color);
+  }
   /* a disc shaded from its centre: c0 → c1 (at `s`, 0…1) → c2 at its edge */
   disc(x, y, r, c0, c2 = c0, c1 = null, s = 0) {
     const o = this.one(DISC, x, y, r, 0, 0, c1 ? s : 0),
@@ -299,6 +412,55 @@ export class Pen {
       this.ta[i] = this.add ? 1 : 0;
     }
   }
+  /* a shape with no dent, its outline given clockwise or not */
+  poly(p, color) {
+    for (let i = 2; i < p.length; i++) this.tri([...p[0], color], [...p[i - 1], color], [...p[i], color]);
+  }
+  /* the same out of focus: blurred by `s` (a deviation) */
+  haze(p, s, color) {
+    const at = [];
+    let area = 0,
+      cx = 0,
+      cy = 0;
+    // (no need for every corner)
+    const k = Math.max(1, Math.floor(p.length / 8)),
+      l = p.filter((_, i) => !(i % k)),
+      n = l.length;
+    for (let i = 0; i < n; i++) {
+      const a = l[i],
+        b = l[(i + 1) % n];
+      area += (a[0] * b[1] - b[0] * a[1]) / 2;
+      cx += a[0] / n;
+      cy += a[1] / n;
+    }
+    const w = Math.sign(area) || 1,
+      r = Math.sqrt(Math.abs(area) / Math.PI),
+      top = 1 - Math.exp((-r * r) / (2 * s * s)), // a small one never gets as bright as its own colour
+      ink = v => [color[0], color[1], color[2], color[3] * v * top];
+    for (let i = 0; i < n; i++) {
+      const a = l[(i + n - 1) % n],
+        b = l[i],
+        c = l[(i + 1) % n],
+        u = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        v = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1,
+        x1 = (w * (b[1] - a[1])) / u,
+        y1 = (-w * (b[0] - a[0])) / u,
+        x2 = (w * (c[1] - b[1])) / v,
+        y2 = (-w * (c[0] - b[0])) / v,
+        m = 1 / Math.max(0.4, 1 + x1 * x2 + y1 * y2); // outwards, from where its two sides meet
+      at.push([b, (x1 + x2) * m, (y1 + y2) * m]);
+    }
+    const rows = HAZE.map(([d, v]) => [d < 0 ? Math.max(d * s, -0.6 * r) : d * s, ink(v)]),
+      P = (i, [d, c]) => [at[i][0][0] + at[i][1] * d, at[i][0][1] + at[i][2] * d, c];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.tri([cx, cy, ink(1)], P(i, rows[0]), P(j, rows[0]));
+      for (let q = 1; q < rows.length; q++) {
+        this.tri(P(i, rows[q - 1]), P(j, rows[q - 1]), P(j, rows[q]));
+        this.tri(P(i, rows[q - 1]), P(j, rows[q]), P(i, rows[q]));
+      }
+    }
+  }
   /* a strip between two edges, shaded from row to row: [[x0, x1, y, colour], …] */
   strip(rows) {
     for (let i = 1; i < rows.length; i++) {
@@ -320,8 +482,13 @@ export class Pen {
       t = this.t;
     this.mesh.visible = n > 0;
     this.tris.visible = t > 0;
-    this.veils[0].visible = t > 0 && this.adds[0];
-    this.veils[1].visible = n > 0 && this.adds[1];
+    if (this.sheet) {
+      this.sheet.card.visible = n + t > 0;
+      this.fresh = true;
+    } else {
+      this.veils[0].visible = t > 0 && this.adds[0];
+      this.veils[1].visible = n > 0 && this.adds[1];
+    }
     this.mesh.geometry.instanceCount = n;
     this.tris.geometry.setDrawRange(0, t);
     if (n) {

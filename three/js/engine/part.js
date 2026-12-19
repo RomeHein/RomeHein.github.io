@@ -154,7 +154,7 @@ export class Part {
     const o = this.own;
     if (o[k] === v) return;
     if (v === undefined) delete o[k];
-    else if (k === "inset" || k === "margin" || k === "padding" || k === "font" || k === "background") put(o, k, String(v));
+    else if (k === "inset" || k === "margin" || k === "padding" || k === "font" || k === "background" || k === "border") put(o, k, String(v));
     else o[k] = v;
     if (!this.stage) return;
     // what the animations change every frame goes straight to the instance

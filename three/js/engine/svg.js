@@ -11,7 +11,7 @@ import { polyline, pointAt } from "./trails.js";
 
 const DOWN = ["fill", "stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin", "strokeDasharray", "color", "fontSize", "fontFamily", "fontWeight", "letterSpacing", "textAnchor", "visibility"], // what children inherit
   START = { fill: "#000", stroke: "none", strokeWidth: 1, strokeLinecap: "butt", strokeLinejoin: "miter", fontSize: 12, fontWeight: 400, textAnchor: "start" },
-  ATTR = { "stroke-width": "strokeWidth", "stroke-linecap": "strokeLinecap", "stroke-linejoin": "strokeLinejoin", "stroke-dasharray": "strokeDasharray", "font-size": "fontSize", "font-family": "fontFamily", "font-weight": "fontWeight", "letter-spacing": "letterSpacing", "text-anchor": "textAnchor", "fill-opacity": "fillOpacity", "stroke-opacity": "strokeOpacity", fill: "fill", stroke: "stroke", opacity: "opacity", color: "color", display: "display", "clip-path": "clipPath" };
+  ATTR = { "stroke-width": "strokeWidth", "stroke-linecap": "strokeLinecap", "stroke-linejoin": "strokeLinejoin", "stroke-dasharray": "strokeDasharray", "font-size": "fontSize", "font-family": "fontFamily", "font-weight": "fontWeight", "letter-spacing": "letterSpacing", "text-anchor": "textAnchor", "fill-opacity": "fillOpacity", "stroke-opacity": "strokeOpacity", "fill-rule": "fillRule", fill: "fill", stroke: "stroke", opacity: "opacity", color: "color", display: "display", "clip-path": "clipPath" };
 
 /* a shape's style: its attributes, then the rules, then its own; `vars` are the part's custom properties */
 function styleOf(n, up, vars) {
@@ -151,15 +151,15 @@ function paintOf(ctx, v, n, s, root) {
   return f;
 }
 /* a shape filled with a paint; a round gradient is stretched to the shape's box */
-function flood(ctx, p, paint) {
+function flood(ctx, p, paint, rule = "nonzero") {
   ctx.fillStyle = paint;
-  if (!paint.box) return ctx.fill(p);
+  if (!paint.box) return ctx.fill(p, rule);
   const [x, y, w, h] = paint.box,
     q = new Path2D();
   if (!w || !h) return;
   q.addPath(p, new DOMMatrix([1 / w, 0, 0, 1 / h, -x / w, -y / h]));
   ctx.transform(w, 0, 0, h, x, y);
-  ctx.fill(q);
+  ctx.fill(q, rule);
 }
 /* drop-shadow() filters as canvas shadows: [{ x, y, blur, color }]; `ink` is what currentColor stands for */
 export function dropShadows(filter, ink) {
@@ -210,7 +210,7 @@ function draw(ctx, n, up, root, k, glow) {
           if (fill) {
             ctx.save();
             if (s.fillOpacity != null) ctx.globalAlpha *= +s.fillOpacity;
-            flood(ctx, p, fill);
+            flood(ctx, p, fill, s.fillRule);
             ctx.restore();
           }
           if (line && len(s.strokeWidth)) {

@@ -282,6 +282,9 @@ export function put(out, p, v) {
     delete out.backgroundPosition;
     delete out.backgroundColor;
     out.background = v;
+  } else if (p === "border") {
+    for (const k of ["borderTop", "borderBottom", "borderColor"]) delete out[k];
+    out.border = v;
   } else if (p === "font") {
     const m = /^(?:(italic|normal)\s+)?(?:(\w+)\s+)?([\d.]+px|[\d.]+em)(?:\s*\/\s*([\d.]+(?:px|em)?))?\s+(.+)$/.exec(v);
     if (!m) return;

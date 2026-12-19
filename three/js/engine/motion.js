@@ -117,6 +117,7 @@ export function restyled(p, was, cs) {
     p.mixing = null;
     p.a = p.a0;
     p.tf = p.tf0;
+    p.lum = null;
     p.period = p.tile || null;
     p.scroll = null;
     if (p.anims) {
@@ -165,10 +166,11 @@ function animations(p, cs) {
     })
     .filter(Boolean);
 }
-/* the keyframes sorted by what they change: opacity, transform, the scrolling of a pattern, and the paint */
+const BRIGHT = /^brightness\(([\d.]+%?)\)$/;
+/* the keyframes sorted by what they change: opacity, transform, brightness, the scrolling of a pattern, and the paint */
 function tracks(p, stops, ease) {
-  const T = { a: [], tf: [], scroll: [], dash: [], look: [] },
-    base = { a: null, tf: null, scroll: "0 0", dash: 0, look: null };
+  const T = { a: [], tf: [], lum: [], scroll: [], dash: [], look: [] },
+    base = { a: null, tf: null, lum: 1, scroll: "0 0", dash: 0, look: null };
   for (const s of stops) {
     const e = s.ease ? easing(s.ease) : ease,
       paint = {};
@@ -177,9 +179,10 @@ function tracks(p, stops, ease) {
       const v = s.set[k].includes("var(") ? sub(s.set[k], p.vars) : s.set[k];
       if (k === "opacity") T.a.push({ at: s.at, v: +v, e });
       else if (k === "transform") T.tf.push({ at: s.at, v, e });
+      else if (k === "filter" && BRIGHT.test(v)) T.lum.push({ at: s.at, v: len(BRIGHT.exec(v)[1], 1), e });
       else if (k === "backgroundPosition" || k === "backgroundPositionX" || k === "backgroundPositionY")
         T.scroll.push({ at: s.at, v: k.endsWith("Y") ? "0 " + v : k.endsWith("X") ? v + " 0" : v, e });
-      else if (k === "strokeDashoffset") T.dash.push({ at: s.at, v: parseFloat(v), e });
+      else if (k === "strokeDashoffset") T.dash.push({ at: s.at, v: len(v), e });
       else {
         paint[k] = v;
         has = true;
@@ -263,6 +266,11 @@ function animate(p, dt) {
       p.tf = way(k);
       p.mark(MOVED);
     }
+    if (T.lum) {
+      const [, x, y, k] = around(T.lum, u);
+      p.lum = x.v + (y.v - x.v) * k;
+      p.mark(SHOW);
+    }
     if (T.scroll) {
       const [, x, y, k] = around(T.scroll, u),
         A = split(x.v, " ").map(v => len(v)),
@@ -289,9 +297,10 @@ function animate(p, dt) {
     p.mixing = null;
     p.mark(LOOK);
   }
-  if (!seen && (p.a !== p.a0 || p.tf !== p.tf0)) {
+  if (!seen && (p.a !== p.a0 || p.tf !== p.tf0 || p.lum != null)) {
     p.a = p.a0;
     p.tf = p.tf0;
+    p.lum = null;
     p.mark(MOVED);
   }
   if (!left) p.anims = null;

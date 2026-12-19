@@ -6,12 +6,13 @@
    A surface of one plain colour needs no texture at all.
    ===================================================================== */
 import { cascade, sub } from "./style.js";
-import { background, border, bleedOf, clipTo, css, len, outline, radii, rgba, shadows, split, text as word, boxShadows, canvas } from "./css.js";
+import { background, border, bleedOf, clipTo, css, len, outline, picture, PICTURE, radii, rgba, shadows, split, text as word, boxShadows, canvas } from "./css.js";
 import { transform } from "./mat.js";
 import { fontOf } from "./layout.js";
+import { LOOK } from "./part.js";
 import { dropShadows, inked, paintSvg, svgKey } from "./svg.js";
 
-const PAINT = ["background", "boxShadow", "border", "borderBottom", "borderRadius", "clipPath", "maskImage"];
+const PAINT = ["background", "boxShadow", "border", "borderTop", "borderBottom", "borderRadius", "clipPath", "maskImage"];
 const cc = (v, color) => (typeof v === "string" && /currentcolor/i.test(v) ? v.replace(/currentcolor/gi, color) : v);
 /* the background in one piece: its layers, with the sizes and positions set apart in the rules put back */
 function backgroundOf(s) {
@@ -36,15 +37,16 @@ function backgroundOf(s) {
 function paintOf(s) {
   const o = {};
   for (const k of PAINT) if (s[k] && s[k] !== "none") o[k] = cc(s[k], s.color);
-  for (const k of ["border", "borderBottom"]) if (o[k] && /^[\d.]+px \w+$/.test(o[k])) o[k] += " " + s.color; // no colour: the text's
+  for (const k of ["border", "borderTop", "borderBottom"]) if (o[k] && /^[\d.]+px \w+$/.test(o[k])) o[k] += " " + s.color; // no colour: the text's
+  if (s.borderColor && o.border) o.border = split(o.border, " ").slice(0, 2).join(" ") + " " + cc(s.borderColor, s.color);
   const b = backgroundOf(s);
   if (b && b !== "transparent") o.background = b;
   else delete o.background;
   return o;
 }
 const sig = o => PAINT.map(k => o[k] || "").join("~");
-const plain = b => b && !b.includes("gradient(");
-const paints = o => o.background || o.boxShadow || o.border || o.borderBottom;
+const plain = b => b && !/gradient\(|url\(/.test(b);
+const paints = o => o.background || o.boxShadow || o.border || o.borderTop || o.borderBottom;
 
 /* the text of a part, line by line, as a key and as ink */
 const textSig = p =>
@@ -159,7 +161,11 @@ function surface(ctx, o, w, h, k) {
     if (b) outline(inner, b, b, w - 2 * b, h - 2 * b, radii(o.borderRadius, w, h, -b));
     background(ctx, o.background, w, h, k, shape, b, inner);
   }
-  boxShadows(ctx, o.boxShadow, w, h, o.borderRadius, k, true);
+  // (inner shadows start inside the border)
+  const e = (o.boxShadow && o.boxShadow.includes("inset") && parseFloat(o.border)) || 0;
+  ctx.translate(e, e);
+  boxShadows(ctx, o.boxShadow, w - 2 * e, h - 2 * e, e && r ? r.map(c => Math.max(0, c[0] - e) + "px").join(" ") : o.borderRadius, k, true);
+  ctx.translate(-e, -e);
   border(ctx, o, w, h);
 }
 
@@ -172,14 +178,14 @@ export function lookOf(p, over = null) {
     glow = dropShadows(s.filter, s.color);
   if (!inside && !paints(o)) return null;
   // one plain colour, square corners
-  if (!inside && plain(o.background) && !o.boxShadow && !o.border && !o.borderBottom && !o.borderRadius && !o.clipPath && !o.maskImage && !glow.length) {
+  if (!inside && plain(o.background) && !o.boxShadow && !o.border && !o.borderTop && !o.borderBottom && !o.borderRadius && !o.clipPath && !o.maskImage && !glow.length) {
     const c = rgba(o.background);
     return c[3] ? { key: "", solid: c, bleed: 0 } : null;
   }
   const w = p.w,
     h = p.h;
   if (w <= 0 || h <= 0) return null;
-  let bleed = bleedOf(o.boxShadow, false);
+  let bleed = Math.max(bleedOf(o.boxShadow, false), o.borderRadius ? 1 : 0); // (a rounded shape: its edges smoothed in its own picture)
   if (!/hidden/.test(s.overflow || "")) {
     const deep = q => {
       for (const l of q.lines || []) for (const r of l.runs) if (r.s && r.s.textShadow) bleed = Math.max(bleed, bleedOf(r.s.textShadow, true));
@@ -202,8 +208,11 @@ export function lookOf(p, over = null) {
   }
   if (p.tag === "svg" && (s.overflow === "visible" || (p.names && p.names.has("board-svg")))) bleed = Math.max(bleed, 2);
   for (const g of glow) bleed = Math.max(bleed, Math.ceil(g.blur * 3) + 1);
-  const extra = p.period || null, // a pattern that scrolls: one more period on each axis
-    key = `${w.toFixed(2)}x${h.toFixed(2)}~${sig(o)}~${p.tag === "svg" ? s.color + s.filter : glow.length ? s.filter : ""}~${over ? s.color + (s.textShadow || "") : ""}~${extra ? extra.join() : ""}~${contentSig(p)}`;
+  const extra = p.period || null; // a pattern that scrolls: one more period on each axis
+  let key = `${w.toFixed(2)}x${h.toFixed(2)}~${sig(o)}~${p.tag === "svg" ? s.color + s.filter : glow.length ? s.filter : ""}~${over ? s.color + (s.textShadow || "") : ""}~${extra ? extra.join() : ""}~${contentSig(p)}`;
+  // pictures still on their way: painted without them, and again when they are there
+  if (key.includes("url("))
+    for (const [, , url] of key.matchAll(new RegExp(PICTURE, "g"))) if (!picture(url, () => p.stage && p.mark(LOOK)).ready) key += "~" + url;
   return {
     key,
     solid: null,
@@ -274,7 +283,7 @@ export function litOf(p) {
 /* the one colour of a surface, or null: something more is painted on it */
 export function plainOf(p, round = false) {
   const o = paintOf(p.cs);
-  if (o.boxShadow || o.border || o.borderBottom || (o.borderRadius && !round) || o.clipPath || o.maskImage || p.tag === "svg" || (p.lines && p.lines.length) || within(p).length) return null;
+  if (o.boxShadow || o.border || o.borderTop || o.borderBottom || (o.borderRadius && !round) || o.clipPath || o.maskImage || p.tag === "svg" || (p.lines && p.lines.length) || within(p).length) return null;
   return o.background && plain(o.background) ? rgba(o.background) : o.background ? null : [0, 0, 0, 0];
 }
 /* a cylinder's body: its background across the outline; as a strip when nothing changes along the axis */

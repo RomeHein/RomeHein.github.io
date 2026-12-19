@@ -421,7 +421,7 @@ function lines(p, max, one) {
 }
 
 /* ---------------- boxes inside a surface ---------------- */
-const pads = (s, w) => ["Top", "Right", "Bottom", "Left"].map(k => len(s["padding" + k] || 0, w) + (k === "Bottom" && s.borderBottom ? parseFloat(s.borderBottom) || 0 : 0) + (s.border && s.border !== "none" ? parseFloat(s.border) || 0 : 0));
+const pads = (s, w) => ["Top", "Right", "Bottom", "Left"].map(k => len(s["padding" + k] || 0, w) + (parseFloat(s["border" + k] ?? s.border) || 0));
 const margins = (s, w) => ["Top", "Right", "Bottom", "Left"].map(k => (s["margin" + k] === "auto" ? 0 : len(s["margin" + k] || 0, w)));
 const kind = p => {
   const s = p.cs,
@@ -604,6 +604,14 @@ const single = (k, x, y, h) => {
     m = lineOf(s);
   return { x, y: y + (h - m.lh) / 2, w: widthOf(str, s), h: m.lh, up: m.base, runs: [{ str, s, w: widthOf(str, s) }] };
 };
+/* the words of the small elements in a paragraph are in its lines: not painted again with them */
+const told = p => {
+  for (const k of p.kids)
+    if (k.tag !== "#text" && !k.layer && k.flow && !atom(k)) {
+      k.lines = null;
+      told(k);
+    }
+};
 const place = (v, free) => (/center/.test(v || "") ? free / 2 : /end|right|bottom/.test(v || "") ? free : 0);
 function arrange(p, x, y, w, h) {
   const s = p.cs;
@@ -623,6 +631,7 @@ function arrange(p, x, y, w, h) {
         }
       }
       p.lines = l;
+      told(p);
       return;
     }
     case "flex": {
@@ -635,9 +644,16 @@ function arrange(p, x, y, w, h) {
         G = grow.reduce((a, b) => a + b, 0),
         zero = all.map((k, j) => grow[j] && k.cs.flex && !/auto/.test(k.cs.flex));
       size.forEach((z, j) => zero[j] && (z[i] = 0));
-      let free = (col ? h : w) - size.reduce((t, z) => t + z[i], 0) - gap * (all.length - 1);
+      let free = (col ? h : w) - size.reduce((t, z) => t + z[i], 0) - gap * (all.length - 1),
+        push = 0; // what each auto margin of a row takes
       if (G && free > 0) {
         size.forEach((z, j) => (z[i] += (free * grow[j]) / G));
+        free = 0;
+      }
+      const autos = all.map(k => (k.cs && !col ? [k.cs.marginLeft === "auto" ? 1 : 0, k.cs.marginRight === "auto" ? 1 : 0] : [0, 0])),
+        A = autos.reduce((t, a) => t + a[0] + a[1], 0);
+      if (A && free > 0) {
+        push = free / A;
         free = 0;
       }
       const j = s.justifyContent || "",
@@ -647,6 +663,7 @@ function arrange(p, x, y, w, h) {
       all.forEach((k, q) => {
         const a = (k.cs && k.cs.alignSelf) || s.alignItems || "stretch",
           cross = (col ? w : h) - size[q][1 - i];
+        at += push * autos[q][0];
         const m = k.cs ? margins(k.cs, w) : [0, 0, 0, 0];
         let kw = size[q][0] - m[1] - m[3],
           kh = size[q][1] - m[0] - m[2],
@@ -656,7 +673,7 @@ function arrange(p, x, y, w, h) {
           Y = y + (col ? at : c);
         if (k.tag === "#text") (p.lines || (p.lines = [])).push(single(k, X, Y, kh));
         else set(k, X + m[3], Y + m[0], kw, kh);
-        at += size[q][i] + gap + step;
+        at += size[q][i] + gap + step + push * autos[q][1];
       });
       return;
     }
@@ -705,8 +722,9 @@ function arrange(p, x, y, w, h) {
     }
     const m = margins(k.cs, w),
       n = natural(k, w - m[1] - m[3]),
-      kw = auto(k.cs.width) === undefined && k.tag !== "svg" ? w - m[1] - m[3] : n[0],
-      mid = k.cs.marginLeft === "auto" && k.cs.marginRight === "auto" ? (w - kw) / 2 : 0;
+      wide = auto(k.cs.width) === undefined && k.tag !== "svg" && !/^inline-/.test(k.cs.display || ""),
+      kw = wide ? Math.min(w - m[1] - m[3], k.cs.maxWidth && k.cs.maxWidth !== "none" ? len(k.cs.maxWidth, w) : 1e9) : n[0],
+      mid = k.cs.marginLeft === "auto" ? (w - kw - m[1]) / (k.cs.marginRight === "auto" ? 2 : 1) : 0;
     top += Math.max(m[0], gap) - gap; // margins that touch count once
     set(k, x + m[3] + mid, top, kw, typeof k.cs.height === "string" && k.cs.height.endsWith("%") ? len(k.cs.height, h) : natural(k, kw)[1]);
     gap = m[2];

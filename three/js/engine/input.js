@@ -94,11 +94,12 @@ function within(p, x, y) {
   for (const c of k) {
     if (c.layer || c.tag === "#text" || !c.cs || c.gone || c.inside) continue;
     const u = x - c.x,
-      v = y - c.y;
-    if (u < 0 || v < 0 || u > c.w || v > c.h) continue;
-    const deep = within(c, u, v);
+      v = y - c.y,
+      out = u < 0 || v < 0 || u > c.w || v > c.h;
+    if (out && c.clips) continue;
+    const deep = within(c, u, v); // (what it holds may stick out of it)
     if (deep) return deep;
-    if (heeds(c)) return { part: c, x: u, y: v };
+    if (!out && heeds(c)) return { part: c, x: u, y: v };
   }
   return null;
 }
@@ -120,8 +121,9 @@ export function pick(clientX, clientY) {
         if (p.world && p.layer && heeds(p) && (p.kind !== FLAT || p.w)) {
           const r = rayIn(mul(base, p.world), X, Y),
             h = hit(p, r);
-          if (h && (!best || h.t < best.t - 1e-7 || (Math.abs(h.t - best.t) <= 1e-7 && p.contains && best.part.contains(p)))) {
-            best = { ...h, part: p };
+          // (on the same plane: the one painted last)
+          if (h && (!best || h.t < best.t - 1e-7 || (Math.abs(h.t - best.t) <= 1e-7 && (best.layer.contains(p) || (p.flat && best.layer.flat && p.rank > best.layer.rank))))) {
+            best = { ...h, part: p, layer: p };
             const in_ = p.kind === FLAT && within(p, h.x, h.y);
             if (in_) Object.assign(best, in_, { t: h.t });
           }
@@ -184,6 +186,7 @@ function hover(at) {
   for (const p of over) if (!next.includes(p)) p.classList.remove(":hover");
   for (const p of next) if (!over.includes(p)) p.classList.add(":hover");
   over = next;
+  view.canvas.title = tip(next);
   let c = "";
   for (const p of next)
     if (p.cs && p.cs.cursor) {
@@ -191,6 +194,21 @@ function hover(at) {
       break;
     }
   view.canvas.style.cursor = c;
+}
+/* the text a part (or what it is in) shows when the pointer rests on it */
+const tip = l => {
+  for (const p of l) if (p.attrs && p.attrs.title) return p.attrs.title;
+  return "";
+};
+/* what is held down has the name :active */
+let pressed = [];
+function hold(p) {
+  for (const q of pressed) q.classList.remove(":active");
+  pressed = [];
+  for (; p; p = p.parent) {
+    p.classList.add(":active");
+    pressed.push(p);
+  }
 }
 export function listen(canvas) {
   let down = null;
@@ -205,6 +223,7 @@ export function listen(canvas) {
   canvas.addEventListener("pointerdown", e => {
     const at = pick(e.clientX, e.clientY);
     down = at && at.part;
+    hold(down);
     if (e.pointerType === "touch") hover(null);
     const x = send("pointerdown", e, at);
     // the drag goes on when the pointer leaves the canvas
@@ -229,12 +248,15 @@ export function listen(canvas) {
     // a click: pressed and released on the same part
     let p = at && at.part;
     while (p && down && !p.contains(down)) p = p.parent;
+    hold(null);
+    if (e.pointerType !== "touch") hover(at); // (it may have been dragged somewhere else)
     if (p && down && e.button === 0) p.dispatchEvent(event("click", e, at));
     down = null;
   });
   canvas.addEventListener("pointercancel", e => {
     send("pointercancel", e);
     holders.delete(e.pointerId);
+    hold(null);
     down = null;
   });
   canvas.addEventListener("pointerleave", () => hover(null));

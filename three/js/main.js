@@ -23,6 +23,8 @@ import { FONTS } from "./engine/css.js";
 
 let current = null,
   seqId = 0;
+/* the topic that is open (its index in TOPICS), -1 or null for none */
+export const topic = () => current;
 /* the cube's last face, underneath: no topic of its own, it turns up when "HAL" is typed on the board's screen */
 export const HAL = 4;
 const HAL_COLOR = "#ff3b3b";

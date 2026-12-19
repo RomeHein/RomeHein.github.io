@@ -311,11 +311,29 @@ export function outline(p, x, y, w, h, r) {
   p.closePath();
 }
 
+/* ---------------- pictures ---------------- */
+const pictures = new Map();
+/* an image named by a background; `then` is called once it is there, if it is not yet */
+export function picture(url, then) {
+  let p = pictures.get(url);
+  if (!p) {
+    pictures.set(url, (p = { img: new Image(), ready: false, wait: [] }));
+    p.img.onload = () => {
+      p.ready = true;
+      for (const fn of p.wait.splice(0)) fn();
+    };
+    p.img.src = url;
+  }
+  if (!p.ready && then) p.wait.push(then);
+  return p;
+}
+export const PICTURE = /url\((["']?)([^#"')][^"')]*)\1\)/;
+
 /* ---------------- backgrounds ---------------- */
 /* "gradient 50% 50% / 7px 7px no-repeat, …, #123": layers, the last one at the bottom */
 function layers(str) {
   return split(str).map(l => {
-    const m = /^((?:repeating-)?(?:linear|radial|conic)-gradient)\(/.exec(l);
+    const m = /^((?:repeating-)?(?:linear|radial|conic)-gradient|url)\(/.exec(l);
     if (!m) return { color: l };
     let i = m[1].length,
       depth = 0;
@@ -353,12 +371,15 @@ export function background(ctx, str, w, h, k, shape, b = 0, inner = null) {
     }
     ctx.save();
     ctx.clip(shape);
+    if (L.image.startsWith("url(")) {
+      photo(ctx, L, w, h);
+      ctx.restore();
+      continue;
+    }
     if (L.size && L.size.length) {
       const sw = L.size[0] === "auto" ? w : len(L.size[0], w),
         sh = !L.size[1] || L.size[1] === "auto" ? h : len(L.size[1], h),
-        px = (v, free) => (v == null ? 0 : v.endsWith("%") ? (parseFloat(v) / 100) * free : place(v, free)),
-        x = px(L.pos[0], w - sw),
-        y = px(L.pos[1], h - sh);
+        [x, y] = where(L.pos, w - sw, h - sh);
       if (L.once) {
         ctx.translate(x, y);
         flood(ctx, gradient(ctx, L.image, sw, sh, k), 0, 0, sw, sh);
@@ -376,6 +397,28 @@ export function background(ctx, str, w, h, k, shape, b = 0, inner = null) {
     } else flood(ctx, gradient(ctx, L.image, w, h, k), 0, 0, w, h);
     ctx.restore();
   }
+}
+/* a layer's place in the room it leaves; one word alone: the middle on the other axis */
+const where = (pos, w, h) => {
+  const at = (v, free) => (v.endsWith("%") ? (parseFloat(v) / 100) * free : place(v, free));
+  return [at(pos[0] ?? "0%", w), at(pos[1] ?? (pos.length ? "50%" : "0%"), h)];
+};
+/* a picture: at its own size, stretched, or filling the box (cover) */
+function photo(ctx, L, w, h) {
+  const { img, ready } = picture(PICTURE.exec(L.image)[2]);
+  if (!ready) return;
+  const [a, b] = L.size || [],
+    fit = a === "cover" ? Math.max : a === "contain" ? Math.min : null;
+  let iw = img.naturalWidth || w,
+    ih = img.naturalHeight || h;
+  if (fit) {
+    const k = fit(w / iw, h / ih);
+    iw *= k;
+    ih *= k;
+  } else if (a) [iw, ih] = [a === "auto" ? (iw * len(b, h)) / ih : len(a, w), !b || b === "auto" ? (ih * len(a, w)) / iw : len(b, h)];
+  const [x, y] = where(L.pos, w - iw, h - ih);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, x, y, iw, ih);
 }
 /* fill a rectangle with a gradient (an ellipse's is squashed: see gradient()) */
 function flood(ctx, g, x, y, w, h) {
@@ -485,7 +528,7 @@ export function clipTo(ctx, str, w, h) {
   }
   ctx.clip(p);
 }
-/* borders: all around, or the bottom one */
+/* borders: all around, the bottom one, the top one */
 export function border(ctx, o, w, h) {
   const read = v => {
     const p = split(v, " ");
@@ -511,7 +554,12 @@ export function border(ctx, o, w, h) {
       ctx.fill(ring, "evenodd");
     }
   }
-  if (o.borderBottom) {
+  if (o.borderTop) {
+    const [b, , c] = read(o.borderTop);
+    ctx.fillStyle = css(rgba(c));
+    ctx.fillRect(0, 0, w, b);
+  }
+  if (o.borderBottom && parseFloat(o.borderBottom)) {
     const [b, , c] = read(o.borderBottom),
       r = radii(o.borderRadius, w, h);
     ctx.fillStyle = css(rgba(c));

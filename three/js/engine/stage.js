@@ -473,7 +473,7 @@ export class Stage {
     f[o + 16] = pa;
     f[o + 17] = pb;
     f[o + 18] = +(v["--faces"] || 0);
-    f[o + 19] = p.cs.filter ? brightOf(p.cs) : 1;
+    f[o + 19] = p.lum ?? (p.cs.filter ? brightOf(p.cs) : 1);
     b.colour(p.slot, 0, solid || CLEAR);
     b.colour(p.slot, 1, p.lit || CLEAR);
     b.touch(p.slot);
