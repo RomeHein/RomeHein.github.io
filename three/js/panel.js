@@ -189,5 +189,5 @@ export const switches = TOPICS.map((t, i) => {
   return b;
 });
 $("#homeBtn").addEventListener("click", () => select(-1));
-/* the tower's links, for small screens (the tower does not fit), the keyboard and screen readers */
+/* the tower's links, for small screens: the tower does not fit */
 $("#mSocials").innerHTML = PROFILE.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("");

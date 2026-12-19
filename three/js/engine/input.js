@@ -260,6 +260,15 @@ export function listen(canvas) {
     down = null;
   });
   canvas.addEventListener("pointerleave", () => hover(null));
+  // a finger scrolls the page, except on what follows it (touch-action: none)
+  canvas.addEventListener(
+    "touchstart",
+    e => {
+      const at = pick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+      for (let p = at && at.part; p; p = p.parent) if (p.cs && p.cs.touchAction === "none") return e.preventDefault();
+    },
+    { passive: false },
+  );
   canvas.addEventListener(
     "wheel",
     e => {

@@ -2,7 +2,7 @@
    TOWER — the column left of the cube: WELCOME in nixie tubes on its
    left wall, a 14-segment display on its front, social buttons on top.
    ===================================================================== */
-import { div, box, cyl, reduce } from "./core.js";
+import { div, box, cyl, outlineOf, reduce, view } from "./core.js";
 import { tower, towerLeft, towerFront, towerTop, overlay } from "./scene.js";
 import { buttonBase, smdR, sot23 } from "./parts.js";
 import { ICONS, pushButton } from "./board.js";
@@ -196,6 +196,23 @@ function scramble() {
   setTimeout(scramble, 12000 + Math.random() * 14000);
 }
 
+/* the social buttons, and their real links: over the canvas, for the keyboard and screen readers */
+const LINKS = [];
+export function placeLinks() {
+  const c = view.canvas.getBoundingClientRect();
+  for (const { top, a } of LINKS) {
+    if (!top.world) return; // nothing drawn yet
+    const r = outlineOf(top), // the box around the button's square: its round is √2 smaller
+      w = r.width / Math.SQRT2,
+      h = r.height / Math.SQRT2;
+    Object.assign(a.style, {
+      left: `${(r.left + r.right - w) / 2 - c.left}px`,
+      top: `${(r.top + r.bottom - h) / 2 - c.top}px`,
+      width: `${w}px`,
+      height: `${h}px`,
+    });
+  }
+}
 export function buildTower() {
   const top = towerTop;
   const s = div("board-svg", top, null, "svg");
@@ -206,10 +223,14 @@ export function buildTower() {
       y = 276;
     const zb = buttonBase(top, x - 38, y - 38, 76);
     const k = cyl(top, x, y, 58, 22, "soc", zb);
-    // released over the button: the link opens (js/panel.js has the same links for the keyboard and screen readers)
+    // released over the button: the link opens
     pushButton([k.r], k, 5, () => (l.url.startsWith("http") ? open(l.url, "_blank", "noopener") : (location.href = l.url)));
     k.r.setAttribute("title", l.label);
     k.t.innerHTML = ICONS[l.id];
+    const a = document.createElement("a");
+    Object.assign(a, { href: l.url, target: "_blank", rel: "noopener", textContent: l.label });
+    document.querySelector("#towerLinks").appendChild(a);
+    LINKS.push({ top: k.t, a });
   });
   const copper = html => `<svg class="face-svg" style="height:1400px" viewBox="0 0 336 1400">${html}</svg>`;
   towerLeft.insertAdjacentHTML("afterbegin", copper(PCB.towerLeft));

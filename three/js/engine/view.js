@@ -44,6 +44,7 @@ export function createView(parent) {
   r.autoClear = false;
   r.outputColorSpace = THREE.LinearSRGBColorSpace; // no conversion on the way out either
   view.canvas = r.domElement;
+  view.canvas.setAttribute("aria-hidden", "true"); // the panel says it all
   parent.appendChild(view.canvas);
   view.scene.add(background());
   // the GPU may lose its memory (sleep, driver update): paint everything again

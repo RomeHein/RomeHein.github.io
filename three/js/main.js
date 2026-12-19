@@ -3,9 +3,9 @@
    cube, open its face, fill the panel); keys, deep links, fitting the
    scene to the window, and the start-up sequence.
    ===================================================================== */
-import { $$, el, reduce } from "./core.js";
+import { $$, el, onFrame, reduce } from "./core.js";
 import { displayEl, FACES, blinkScreenLeds, buildModules, buildParts, buildScreen, buildTraces, chipFlash, fitAll, modules, pressKnob, setLed, wave } from "./board.js";
-import { buildDisplay, buildNixie, buildTower, buildTowerParts, showSeg } from "./tower.js";
+import { buildDisplay, buildNixie, buildTower, buildTowerParts, placeLinks, showSeg } from "./tower.js";
 import { aiChatter, aiClose, aiOpen, buildAI } from "./faces/ai.js";
 import { buildMobile, mobOff, mobOn } from "./faces/mobile.js";
 import { buildSoftware, SW, swClose, swOpen } from "./faces/software.js";
@@ -14,12 +14,11 @@ import { buildBgCubes } from "./background.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
 import { applyQ, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
-import { faces, glassStage, towerStage } from "./scene.js";
+import { glassStage, towerStage } from "./scene.js";
 import { stages } from "./engine/stage.js";
 import { createView, fit, run, sharpness } from "./engine/view.js";
 import { listen } from "./engine/input.js";
 import { forgetText } from "./engine/layout.js";
-import { FONTS } from "./engine/css.js";
 
 let current = null,
   seqId = 0;
@@ -122,6 +121,7 @@ function resize() {
   // painted again when the screen shows more (or fewer) pixels
   const k = sharpness();
   for (const s of stages) if (s.k !== k) s.repaint(k);
+  if (wide) onFrame(placeLinks);
 }
 let sizing = 0;
 addEventListener("resize", () => {
@@ -170,6 +170,7 @@ async function boot() {
   run();
   const initial = topicFromHash(location.hash);
   await intro();
+  placeLinks(); // (the tower stands where it stays)
   select(initial);
   preloadImages();
   // fonts that came late: letter by letter again
@@ -180,4 +181,3 @@ async function boot() {
   });
 }
 boot();
-export { faces, FONTS };
