@@ -3,29 +3,46 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Romain Cayzac — three.js build (test)</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        overflow: hidden;
-        background: #070941;
-      }
-      canvas {
-        display: block;
-      }
-    </style>
-    <!-- three.js from the CDN, pinned (0.188.0 is a day old: the previous release) -->
+    <title>Romain Cayzac — Engineer V2X</title>
+    <meta name="description" content="Romain Cayzac: mobile projects, AI, software development and maker projects." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Michroma&family=Chakra+Petch:wght@400;500;600&family=Share+Tech+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/page.css" />
+    <link rel="stylesheet" href="css/panel.css" />
+
+    <!-- what the site says, and the copper's routes: shared with the first version of the site -->
+    <script defer src="../js/content.js"></script>
+    <script defer src="../js/pcb-data.js"></script>
+
+    <!-- the scene: ES modules, no build step; js/main.js boots it -->
     <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
-        }
-      }
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js" } }
     </script>
     <script type="module" src="js/main.js"></script>
   </head>
-  <body></body>
+  <body class="intro">
+    <div class="stage" id="stage">
+      <div class="canvas" id="canvas"></div>
+
+      <aside class="panel" id="panel" aria-live="polite">
+        <div class="p-head">
+          <span id="pPart">RC-BOARD V2X</span
+          ><span class="st"><span class="dot"></span><span id="pState">standby</span></span>
+        </div>
+        <div class="p-scroll"><div class="p-body" id="pBody"></div></div>
+        <div class="p-foot">
+          <div class="sw-row" id="swRow" role="group" aria-label="Modules"></div>
+          <div class="p-meta">
+            <span class="keys">Keys 1–4, ← →, Esc</span>
+            <span class="m-socials" id="mSocials"></span>
+            <button class="linkbtn" id="homeBtn" type="button">Overview</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </body>
 </html>
