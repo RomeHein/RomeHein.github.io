@@ -40,7 +40,7 @@ function compute(p) {
   if (mine) {
     vars = Object.create(P.vars);
     Object.assign(vars, mine);
-    for (const k in mine) if (mine[k].includes("var(")) vars[k] = mine[k].includes(`var(${k}`) ? sub(mine[k], P.vars) : sub(mine[k], vars);
+    for (const k in mine) if (mine[k].includes("var(")) vars[k] = (mine[k].includes(`var(${k}`) ? sub(mine[k], P.vars) : sub(mine[k], vars)) ?? undefined;
     // nothing new: the same object, so that the parts below know it
     if (p.vars && Object.getPrototypeOf(p.vars) === P.vars && Object.keys(p.vars).length === Object.keys(vars).length && Object.keys(vars).every(k => p.vars[k] === vars[k])) vars = p.vars;
   }
@@ -50,7 +50,10 @@ function compute(p) {
   for (const k in own) if (k[0] !== "-") cs[k] = own[k];
   for (const k in cs) {
     const v = cs[k];
-    if (typeof v === "string" && v.includes("var(")) cs[k] = sub(v, vars);
+    if (typeof v === "string" && v.includes("var(") && (cs[k] = sub(v, vars)) === null) {
+      delete cs[k];
+      continue;
+    }
     if (INHERIT.has(k)) {
       if (cs[k] === "inherit") delete cs[k];
       else (inh || (inh = { ...P.inh }))[k] = cs[k];
@@ -154,7 +157,7 @@ function restyle(p) {
     showed = p.gone !== gone;
   p.gone = gone;
   // ::before and ::after
-  if (p.tag !== "svg" && !p.pseudo && !(p.names.has("bx-s") || p.kind !== FLAT)) grow(p);
+  if (p.tag !== "svg" && !p.pseudo && p.kind === FLAT) grow(p);
   if (p.tag !== "svg") for (const k of p.all()) if (k.flow !== false && (!k.cs || k.todo & STYLE || stale(k, p) || showed)) restyle(k);
   measure(p);
   restyled(p, was, cs);
@@ -202,7 +205,7 @@ function flowAll() {
 }
 /* the ::before and ::after its rules give it */
 function grow(p) {
-  for (const el of ["before", "after"]) {
+  for (const el of p.names.has("bx-s") ? ["before"] : ["before", "after"]) { // (a side's ::after is its light)
     const r = cascade(p, el),
       on = r.content !== undefined && r.content !== "none";
     if (!on) {
@@ -345,8 +348,8 @@ function pieces(p, by, out) {
   }
   return out;
 }
-/* those pieces in lines no wider than `max` */
-function lines(p, max) {
+/* those pieces in lines no wider than `max`; with `one`, only that loose piece of its text */
+function lines(p, max, one) {
   const wrap = !/nowrap|^pre$/.test(p.cs.whiteSpace || ""),
     all = [];
   let line = { w: 0, runs: [] };
@@ -366,7 +369,7 @@ function lines(p, max) {
     line.runs.push(r);
     line.w += r.w;
   };
-  for (const c of pieces(p, p.cs, [])) {
+  for (const c of pieces(one ? { text: one.text, kids: [] } : p, p.cs, [])) {
     if (c.nl) {
       end();
       continue;
@@ -676,7 +679,7 @@ function arrange(p, x, y, w, h) {
           Y = y + lift + g.Y[g.cells[j][1]] + (sy ? 0 : place(ay, ch - kh - m[0] - m[2]));
         if (k.tag === "#text") {
           // text in a grid cell: a paragraph, aligned as one
-          const l = lines(p, cw),
+          const l = lines(p, cw, k),
             H = l.reduce((t, q) => t + q.h, 0);
           let top = y + lift + g.Y[g.cells[j][1]] + place(ay, ch - H);
           for (const q of l) {
@@ -684,7 +687,7 @@ function arrange(p, x, y, w, h) {
             q.y = top;
             top += q.h;
           }
-          p.lines = l;
+          p.lines = [...(p.lines || []), ...l];
         } else set(k, X + m[3], Y + m[0], kw, kh);
       });
       return;

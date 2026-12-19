@@ -128,7 +128,8 @@ QUAD.setIndex([0, 1, 2, 0, 2, 3]);
 const CLEAR = [0, 0, 0, 0],
   same = (a, b) => a === b || (!!a && !!b && a.slot === b.slot && (a.slot || a.solid.join() === b.solid.join()));
 /* out of its parent's plane, or holding things that are */
-const stands = p => p.kind !== FLAT || p.cs.transformStyle === "preserve-3d" || (!!p.tf && (p.tf[8] < 0.9999 || Math.abs(p.tf[11]) > 1e-3));
+const leaves = p => p.kind !== FLAT || p.newPlane || (!!p.tf && (p.tf[8] < 0.9999 || Math.abs(p.tf[11]) > 1e-3)),
+  stands = p => leaves(p) || p.cs.transformStyle === "preserve-3d";
 const probe = new Part(), // stands for a side a box has not grown
   PROBE = SIDES.map(k => new Set(["bx-s", "bx-" + k]));
 export const stages = [];
@@ -539,25 +540,35 @@ export class Stage {
     this.relist = false;
     const list = [],
       tracks = [],
-      walk = (p, plane) => {
-        const t = p.tf;
-        if (p.newPlane || p.kind !== FLAT || (t && (t[8] < 0.9999 || Math.abs(t[11]) > 1e-3))) plane = { n: 0 };
-        if (p.flat) {
-          p.rank = plane.n++;
-          list.push(p);
-        } else if (p.kind === FLAT) p.slot = -1;
+      // `only`: "on" the plane, or what is "off" it
+      walk = (p, plane, only) => {
+        if (leaves(p)) {
+          if (only === "on") return;
+          plane = { n: 0 };
+          only = null;
+        }
+        if (only !== "off") {
+          if (p.flat) {
+            p.rank = plane.n++;
+            list.push(p);
+          } else if (p.kind === FLAT) p.slot = -1;
+        }
         if (p.tag === "svg") {
-          if (p.tracks && p.world) for (const t of p.tracks) if (t.ink) tracks.push(t);
+          if (p.tracks && p.world && only !== "off") for (const t of p.tracks) if (t.ink) tracks.push(t);
           return;
         }
-        let k = [...p.all()].filter(c => (c.layer || c.carries) && c.cs);
+        const k = [...p.all()].filter(c => (c.layer || c.carries) && c.cs);
         // z-index: among what lies on the plane, under what stands on it
-        if (k.some(c => c.cs.zIndex))
-          k = k
-            .map((c, i) => [stands(c) ? 1e6 : parseInt(c.cs.zIndex) || 0, i, c])
-            .sort((a, b) => a[0] - b[0] || a[1] - b[1])
-            .map(c => c[2]);
-        for (const c of k) walk(c, plane);
+        if (k.some(c => c.cs.zIndex)) {
+          const l = [];
+          k.forEach((c, i) => {
+            const z = parseInt(c.cs.zIndex) || 0,
+              up = stands(c);
+            if (!up || !leaves(c)) l.push([z, i, c, up ? "on" : null]);
+            if (up) l.push([1e6, i, c, leaves(c) ? null : "off"]);
+          });
+          for (const [, , c, o] of l.sort((a, b) => a[0] - b[0] || a[1] - b[1])) if (!only || !o || o === only) walk(c, plane, o || only);
+        } else for (const c of k) walk(c, plane, only);
       };
     walk(this.root, { n: 0 });
     const pass = p => +(p.vars["--pass"] || 0);

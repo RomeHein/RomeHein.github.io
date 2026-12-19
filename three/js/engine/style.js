@@ -295,7 +295,7 @@ export function put(out, p, v) {
 export const keyframes = name => frames.get(name);
 
 /* ---------------- values ---------------- */
-/* var(--x, fallback) replaced by what it stands for */
+/* var(--x, fallback) replaced by what it stands for; null when it stands for nothing: the declaration is void */
 export function sub(v, vars) {
   let i;
   while ((i = v.indexOf("var(")) >= 0) {
@@ -310,7 +310,8 @@ export function sub(v, vars) {
     }
     const name = v.slice(i + 4, comma < 0 ? j - 1 : comma).trim(),
       val = vars[name],
-      s = val !== undefined ? val : comma < 0 ? "" : sub(v.slice(comma + 1, j - 1).trim(), vars);
+      s = val !== undefined ? val : comma < 0 ? null : sub(v.slice(comma + 1, j - 1).trim(), vars);
+    if (s === null) return null;
     v = v.slice(0, i) + s + v.slice(j);
   }
   return v;

@@ -27,7 +27,7 @@ function styleOf(n, up, vars) {
         v[k] = src[k];
       }
   for (const src of [rules, n.own])
-    for (const k in src) if (k[0] !== "-") s[k] = typeof src[k] === "string" && src[k].includes("var(") ? sub(src[k], v) : src[k];
+    for (const k in src) if (k[0] !== "-") s[k] = typeof src[k] === "string" && src[k].includes("var(") ? (sub(src[k], v) ?? s[k]) : src[k];
   s.vars = v;
   return s;
 }
@@ -124,7 +124,7 @@ function paintOf(ctx, v, n, s, root) {
   if (!v || v === "none" || v === "transparent") return null;
   if (v === "currentColor" || v === "currentcolor") v = s.color || "#fff";
   const url = /^url\(["']?#([^"')]+)/.exec(v);
-  if (!url) return css(rgba(v.includes("var(") ? sub(v, s.vars) : v));
+  if (!url) return css(rgba((v.includes("var(") ? sub(v, s.vars) : v) ?? "#000"));
   let g = byId(root, url[1]);
   for (const r of DEFS.roots) g = g || byId(r, url[1]);
   if (!g) return null;
@@ -142,7 +142,7 @@ function paintOf(ctx, v, n, s, root) {
       : ctx.createRadialGradient(X(at("cx", 0.5)), Y(at("cy", 0.5)), 0, X(at("cx", 0.5)), Y(at("cy", 0.5)), at("r", 0.5) * Math.max(bw, bh));
   for (const k of g.kids) {
     if (k.tag !== "stop") continue;
-    const c = rgba(sub(k.attrs["stop-color"] || "#000", s.vars)),
+    const c = rgba(sub(k.attrs["stop-color"] || "#000", s.vars) ?? "#000"),
       o = k.attrs["stop-opacity"];
     const t = String(k.attrs.offset ?? 0),
       u = parseFloat(t) / (t.endsWith("%") ? 100 : 1) || 0;

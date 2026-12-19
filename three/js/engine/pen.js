@@ -13,6 +13,7 @@ import { view } from "./view.js";
 
 const LINE = 0,
   DISC = 1,
+  RING = 2,
   ADD = 4,
   MASK = 8; // only seen through the hole (see `hole`)
 const F = 12, // floats of an instance: iA (its two ends, or centre and radius), iB (width, what it is, ends or stop…), iC (focus)
@@ -64,7 +65,7 @@ const strokes = u =>
           p = iA.xy + d * vL.x + vec2(-d.y, d.x) * vL.y;
           vA = vec4(len, 0.0, 0.0, 0.0);
         } else {
-          vL = position.xy * (iA.z + px);
+          vL = position.xy * (iA.z + (kind > 1.5 ? 0.5 * iB.x : 0.0) + px);
           p = iA.xy + vL;
           vA = iA;
         }
@@ -91,6 +92,8 @@ const strokes = u =>
           float d = end > 0.5 ? length(vec2(max(over, 0.0), vL.y)) : abs(vL.y);
           a = clamp((hw - d) / vPx + 0.5, 0.0, 1.0) * min(1.0, vB.x / vPx);
           if (end < 0.5) a *= clamp(-over / vPx + 0.5, 0.0, 1.0);
+        } else if (kind > 1.5) {
+          a = clamp((0.5 * vB.x - abs(length(vL) - vA.z)) / vPx + 0.5, 0.0, 1.0) * min(1.0, vB.x / vPx);
         } else {
           float r = vA.z, d = length(vL), t = d / r;
           if (vC.z != 0.0) {
@@ -242,7 +245,12 @@ export class Pen {
     this.ink(i, 2, c2);
     return o;
   }
-  /* the same, its light coming from a small circle at (fx, fy) from the centre */
+  /* the outline of a disc */
+  circle(x, y, r, w, color) {
+    this.one(RING, x, y, r, 0, w, 0);
+    this.ink(this.n - 1, 0, color);
+  }
+  /* a disc, its light coming from a small circle at (fx, fy) from the centre */
   ball(x, y, r, c0, c2, fx, fy, fr) {
     const o = this.disc(x, y, r, c0, c2);
     this.f[o + 8] = fx;

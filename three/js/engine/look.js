@@ -264,7 +264,7 @@ export function litOf(p) {
   const a = cascade(p, "after");
   if (!a.background || a.display === "none") return null;
   const b = a.background.includes("var(") ? sub(a.background, p.vars) : a.background;
-  return plain(b) ? rgba(b) : null;
+  return b && plain(b) ? rgba(b) : null;
 }
 /* the one colour of a surface, or null: something more is painted on it */
 export function plainOf(p, round = false) {
