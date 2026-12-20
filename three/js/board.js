@@ -428,7 +428,7 @@ export async function typeScreen(title, code, lines) {
 /* ---------------- the screen as a terminal ---------------- */
 /* Once booted, the screen takes what the visitor types on the prompt line (letters and the like: the keys the
    topics and the games use are left to them). Enter runs it; one word, "HAL", turns the cube over to its last
-   face, underneath, even without Enter. The secrets line counts the hidden games solved. */
+   face, underneath, even without Enter, once the four hidden games are won. The secrets line counts the hidden games solved. */
 export const TERM = { on: false, buf: "", say: 0, auto: 0 };
 const TERM_COLS = 26, // what fits after the prompt
   SECRETS = { mobile: false, maker: false, web: false, ai: false }; // a hidden game on each topic's face
@@ -467,15 +467,29 @@ function termRun() {
   clearTimeout(TERM.auto);
   TERM.buf = "";
   termPrompt();
-  if (cmd === "HAL") {
+  if (cmd === "HAL" && secretsLeft()) termSay(`> not yet: ${secretsLeft()} secrets left`, 3200);
+  else if (cmd === "HAL") {
     termSay("> opening the pod bay doors", 5000);
     select(HAL);
   } else termSay("> access denied", 2200);
 }
+const won = []; // who wants to know
+export const onSecret = fn => void won.push(fn);
 /* a hidden game is solved: one more secret on the screen */
 export function secretFound(id) {
   if (!(id in SECRETS) || SECRETS[id]) return;
   SECRETS[id] = true;
+  for (const fn of won) fn(id);
+  secretsShow();
+}
+const secretsLeft = () => Object.values(SECRETS).filter(v => !v).length;
+/* ?safe in the address: as if the four games were won, to try the last face */
+export async function secretsAll() {
+  Object.keys(SECRETS).forEach(secretFound);
+  while (!TERM.on) await new Promise(r => setTimeout(r, 200));
+  secretsShow();
+}
+function secretsShow() {
   const n = Object.values(SECRETS).filter(Boolean).length,
     row = termRow("secrets");
   if (!row) return;

@@ -120,7 +120,7 @@ class Batch {
 }
 const FRAME = [["iR0"], ["iR1"], ["iR2"]],
   BOXGEO = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5),
-  CYLGEO = new THREE.CylinderGeometry(0.5, 0.5, 1, 36, 1).rotateX(Math.PI / 2).translate(0.5, 0.5, 0.5),
+  CYLGEO = new THREE.CylinderGeometry(0.5, 0.5, 1, 72, 1).rotateX(Math.PI / 2).translate(0.5, 0.5, 0.5),
   QUAD = new THREE.BufferGeometry();
 QUAD.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
 QUAD.setIndex([0, 1, 2, 0, 2, 3]);

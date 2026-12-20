@@ -30,7 +30,7 @@ const RB_SCR = { x: 64, y: 104, z: 10.6, w: 164, h: 344 }; // the phone's screen
    the rabbit's depth, how far ahead things appear, and how far the rabbit may run from the centre line */
 const RB_ROAD = { hy: 70, k: 274, half: 74, dr: 1.24, far: 13, reach: 0.78 };
 const RB_HS = 1.5; // hologram size, relative to the road
-const RB_COL = {
+export const RB_COL = {
   rabbit: [226, 244, 255],
   ear: [255, 150, 214],
   obst: [255, 79, 184],
@@ -865,7 +865,7 @@ function rbHull(P) {
 /* draw one part: a soft filled silhouette (its convex hull) and the wireframe on top, both glowing (`sh`: in what
    colour) */
 const RB_BLUR = 2.5; // the glow's reach (its deviation)
-function rbPart(pen, M, lines, col, a, fill, sh = col) {
+export function rbPart(pen, M, lines, col, a, fill, sh = col) {
   if (a <= 0.01) return;
   const pts = [],
     pl = lines.map(l =>
@@ -895,7 +895,7 @@ function rbPart(pen, M, lines, col, a, fill, sh = col) {
 }
 const RB_GLOW = 0.8; // (lines that cross glow once)
 /* the white rabbit, running away from the viewer down the road */
-function rbRabbitParts(ph, air, idle) {
+export function rbRabbitParts(ph, air, idle) {
   const b = air ? 1.5 : idle ? 0.6 * Math.abs(Math.sin(ph * 0.5)) : 2.4 * Math.abs(Math.sin(ph)),
     k = air ? -1.2 : idle ? 0 : Math.sin(ph) * 2.2;
   const ear = air ? -0.55 : idle ? -0.12 + 0.08 * Math.sin(ph * 0.7) : -0.3 - 0.12 * Math.abs(Math.cos(ph));

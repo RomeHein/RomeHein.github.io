@@ -23,7 +23,7 @@
 
     <!-- the styles of the scene's parts, for js/scene.js: they come while the modules do -->
     <script>
-      const PART_STYLES = ["base", "board", "ai", "mobile", "maker", "software", "scene", "tower"].map(n =>
+      const PART_STYLES = ["base", "board", "ai", "mobile", "maker", "software", "scene", "tower", "vault"].map(n =>
         fetch(`css/parts/${n}.css`).then(r => (r.ok ? r.text() : "")),
       );
     </script>
@@ -85,6 +85,8 @@
     <link rel="modulepreload" href="js/panel.js" />
     <link rel="modulepreload" href="js/faces/rabbit.js" />
     <link rel="modulepreload" href="js/faces/software.js" />
+    <link rel="modulepreload" href="js/faces/vault.js" />
+    <link rel="modulepreload" href="js/faces/rabbits.js" />
   </head>
   <body class="intro">
     <div class="stage" id="stage">

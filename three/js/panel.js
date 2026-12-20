@@ -6,7 +6,9 @@
    ===================================================================== */
 import { AIST } from "./faces/ai.js";
 import { MOB_UI, mobClose, mobOpenApp } from "./faces/mobile.js";
-import { select } from "./main.js";
+import { HAL, select } from "./main.js";
+import { VAULT, aim } from "./faces/vault.js";
+import { RABBITS } from "./faces/rabbits.js";
 
 /* content.js names the images from the site's root, wherever this page is served from */
 for (const map of [MOB_IMG, EXP_IMG, AI_SHOT]) for (const k in map) map[k] = new URL("../../" + map[k], import.meta.url).href;
@@ -30,7 +32,9 @@ function swap() {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export function renderPanel(i) {
   AIST.hot = null;
-  if (i < 0) {
+  vaultPanel.rows = null;
+  if (i === HAL) renderVault();
+  else if (i < 0) {
     panel.style.setProperty("--c", "#63c6dc");
     $("#pPart").textContent = "RC-BOARD V2X";
     $("#pState").textContent = "standby";
@@ -70,6 +74,40 @@ export function renderPanel(i) {
       .forEach(b => b.addEventListener("click", () => renderProjPanel(b.dataset.proj)));
   }
   swap();
+}
+/* the safe: a slider for each rabbit does what its knob does, for the keyboard, screen readers and small screens */
+export const vaultPanel = {
+  rows: null,
+  update() {
+    if (!this.rows) return;
+    panel.style.setProperty("--c", VAULT.step ? "#45d6c4" : "#ff5a5a");
+    const lock = VAULT.step ? "lock 1 open" : "locked";
+    if ($("#pState").textContent !== lock) $("#pState").textContent = lock;
+    const say = VAULT.step
+      ? "The first lock is open: the outer ring has turned and half of the bolts are back. The inner ring still holds."
+      : "Four rabbits, one light. Turn each knob until its rabbit's laser hits the prism, next to the social buttons.";
+    if ($("#vtSay").textContent !== say) $("#vtSay").textContent = say; // (read aloud when it changes)
+    this.rows.forEach(({ row, range, state }, i) => {
+      const r = RABBITS[i];
+      row.classList.toggle("on", r.on);
+      range.disabled = !!VAULT.step || !r.won;
+      if (document.activeElement !== range || !range.matches(":active")) range.value = r.raw;
+      state.textContent = r.on ? "linked" : `${Math.round(r.raw)}°`;
+    });
+  },
+};
+function renderVault() {
+  $("#pPart").textContent = "RC-VAULT 05";
+  pBody.innerHTML = `<h1>The safe</h1><p id="vtSay"></p><details class="vt-more"${matchMedia("(max-width: 1100px)").matches ? " open" : ""}><summary>Turn them from here</summary><div class="vt-rows">${RABBITS.map(
+    r => `<label style="--c2:${r.color}"><i></i><span>${esc(TOPICS[r.topic].label)}</span><input type="range" min="0" max="360" step="1" aria-label="Turn the ${esc(TOPICS[r.topic].name)} rabbit"><em aria-hidden="true"></em></label>`,
+  ).join("")}</div></details>`;
+  vaultPanel.rows = [...pBody.querySelectorAll(".vt-rows label")].map((row, i) => {
+    const range = row.querySelector("input");
+    range.addEventListener("input", () => aim(i, +range.value));
+    range.addEventListener("keydown", e => e.key.startsWith("Arrow") && e.stopPropagation()); // (not the next topic)
+    return { row, range, state: row.querySelector("em") };
+  });
+  vaultPanel.update();
 }
 /* one mobile app: what it is, highlights, where to get it */
 const LINK_IC = {

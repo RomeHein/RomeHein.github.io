@@ -1,0 +1,333 @@
+/* The last face: the safe's door, its knobs, the prism on the tower, and the rabbits on the columns.
+   Read by the scene's style reader, not by the browser (see base.css). The beams, the prism's glass and the hologram
+   are drawn by js/faces/vault.js and rabbits.js */
+.vaultgroup {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 560px;
+  height: 560px;
+  margin: -280px 0 0 -280px;
+  transform: rotateX(-90deg) translateZ(280.5px);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.cube .bottom {
+  background: #1a1e57;
+}
+.vt-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- the frame ---------------- */
+.vt-edge {
+  fill: none;
+  stroke: #343a8c;
+  stroke-width: 3;
+}
+.vt-panel {
+  fill: #21266a;
+  stroke: #3c43a0;
+  stroke-width: 1.5;
+}
+.vt-screw {
+  fill: #12153f;
+  stroke: #525ab8;
+  stroke-width: 1.4;
+}
+.vt-line {
+  fill: none;
+  stroke: #4a52b4;
+  stroke-width: 2.6;
+}
+/* the shadow around the collar */
+.vt-pool {
+  position: absolute;
+  left: 30px;
+  top: 30px;
+  width: 500px;
+  height: 500px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(4, 5, 34, 0.9) 0 92%, transparent 100%);
+  --k: 0.5;
+}
+
+/* ---------------- the door ---------------- */
+.vt-collar {
+  --cs0: #14173f;
+  --cs1: #3a3f86;
+  --cs2: #5a5fae;
+  --ct: #2a2f78;
+}
+.vt-gap {
+  fill: #060722;
+  stroke: #4d54ae;
+  stroke-width: 2;
+}
+.vt-rivet {
+  fill: #7a82d6;
+}
+.vt-bolt {
+  --t: #d9def8;
+  --sd: #6b72ac;
+  --sl: #a9b0e2;
+}
+.vt-bolt .bx-top {
+  background: linear-gradient(180deg, #8f97cc 0%, #f4f6ff 40%, #c3c9ee 62%, #7b83bc 100%);
+}
+.vt-socket {
+  --t: #3d439a;
+  --sd: #171a50;
+  --sl: #56449e;
+}
+.vt-socket .bx-top {
+  box-shadow: inset 0 0 0 1.5px #636bc8;
+}
+.vt-door {
+  --cs0: #23274f;
+  --cs1: #6f77b4;
+  --cs2: #c5caee;
+  --ct: #7d85bd;
+}
+.vt-brushed {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    #5a619e 0deg,
+    #a3abdc 35deg,
+    #646ba8 80deg,
+    #535a98 130deg,
+    #8890c8 175deg,
+    #b4bbe6 215deg,
+    #666dab 260deg,
+    #4d548f 310deg,
+    #5a619e 360deg
+  );
+}
+.vt-groove {
+  fill: none;
+  stroke: rgba(16, 18, 62, 0.75);
+  stroke-width: 2;
+}
+.vt-txt {
+  fill: #171a4e;
+  font-family: "Share Tech Mono", monospace;
+}
+.vt-ring {
+  --cs0: #14173f;
+  --cs1: #343a80;
+  --cs2: #6067b4;
+  --ct: #2b3076;
+}
+.vt-ring .cyl-top {
+  background: radial-gradient(circle, #1d2160 0 55%, #343a86 70%, #252a6c 100%);
+}
+.vt-ring.in {
+  --cs1: #4a4f94;
+  --cs2: #7e85cc;
+}
+.vt-ring.in .cyl-top {
+  background: radial-gradient(circle, #14173f 0 40%, #3d4390 75%, #4d54a4 100%);
+}
+.vt-tick {
+  fill: none;
+  stroke: #7981d4;
+  stroke-width: 1.2;
+}
+.vt-tick.big {
+  stroke: #c3c9fa;
+  stroke-width: 2;
+}
+.vt-bezel {
+  --cs0: #0c0e30;
+  --cs1: #2a2e68;
+  --cs2: #5a61a8;
+  --ct: #0b0d2c;
+}
+.vt-bezel .cyl-top {
+  box-shadow: inset 0 0 0 1.5px #5a61b4;
+}
+.vt-lamp {
+  --cs0: #1a1c44;
+  --cs1: #262a5e;
+  --cs2: #3a3f80;
+}
+.vt-lamp .cyl-top {
+  background: color-mix(in srgb, var(--c) 24%, #10122f);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.vt-lamp.on .cyl-top {
+  background: color-mix(in srgb, var(--c) 78%, #ffffff);
+  box-shadow: 0 0 14px 4px var(--c);
+}
+.vt-spoke {
+  --t: #c6ccf2;
+  --sd: #5f66a4;
+  --sl: #a2a9dc;
+}
+.vt-grip,
+.vt-hub {
+  --cs0: #3a3f72;
+  --cs1: #9098cc;
+  --cs2: #eef0ff;
+  --ct: #b4bbe6;
+}
+.vt-grip .cyl-top,
+.vt-hub .cyl-top {
+  box-shadow: inset 0 0 0 2px #dfe3ff;
+}
+/* the lens: it watches, in red, until the light opens it */
+.vt-lens {
+  --cs0: #1a0610;
+  --cs1: #3a0c1c;
+  --cs2: #6a1c30;
+  --ct: #14040c;
+}
+.vt-iris {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff2b8 0 6%, #ff5a3c 16%, #d3122a 34%, #5e0416 62%, #17030b 84%);
+  box-shadow: 0 0 16px 3px rgba(255, 40, 50, 0.55);
+  transition: background 0.8s, box-shadow 0.8s;
+}
+.vt-lens.on .vt-iris {
+  background: radial-gradient(circle, #ffffff 0 22%, #fff0c8 40%, #ffcf7a 66%, #6a4a20 90%);
+  box-shadow: 0 0 22px 6px rgba(255, 226, 170, 0.7);
+}
+
+/* ---------------- the knobs ---------------- */
+.vt-k {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.vt-k:active {
+  cursor: grabbing;
+}
+.vt-kbase {
+  --cs0: #0f1136;
+  --cs1: #2a2f72;
+  --cs2: #4c53a4;
+  --ct: #14174a;
+}
+.vt-kbase .cyl-top {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, #343a8c);
+  transition: box-shadow 0.3s;
+}
+.vt-k.on .vt-kbase .cyl-top {
+  box-shadow:
+    inset 0 0 0 2.5px var(--c),
+    0 0 16px 3px var(--c);
+}
+.vt-knurl {
+  --t: #4a51a0;
+  --sd: #14174a;
+  --sl: #5a4aa4;
+}
+.vt-knob {
+  --cs0: #14163f;
+  --cs1: #333990;
+  --cs2: #5f67c0;
+  --ct: #2a2f80;
+}
+.vt-knob .cyl-top {
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.vt-mark {
+  position: absolute;
+  left: 22.5px;
+  top: 3px;
+  width: 4px;
+  height: 9px;
+  border-radius: 2px;
+  background: #ffffff;
+}
+.vt-icon {
+  position: absolute;
+  left: 13px;
+  top: 15px;
+  width: 23px;
+  height: 23px;
+  color: var(--c);
+}
+.vt-icon svg {
+  width: 23px;
+  height: 23px;
+}
+
+/* ---------------- the prism's hatch, on the tower ---------------- */
+.vp-hatch {
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #02031a 0 78%, #0b0d38 100%);
+  box-shadow:
+    0 0 0 2.5px #5a62c0,
+    0 0 18px 4px rgba(150, 190, 255, 0.4);
+}
+
+/* ---------------- the rabbits ---------------- */
+.perch {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.vr-foot {
+  --cs0: #0e1038;
+  --cs1: #2b3078;
+  --cs2: #4b52a6;
+  --ct: #171a50;
+}
+.vr-foot .cyl-top {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, #22266a);
+}
+.vr.on .vr-foot .cyl-top {
+  box-shadow:
+    inset 0 0 0 2.5px var(--c),
+    0 0 16px 3px var(--c);
+}
+.vr-plate {
+  --cs0: #14163f;
+  --cs1: #3a4090;
+  --cs2: #6a72c4;
+  --ct: #2c3180;
+}
+.vr-eye {
+  --t: #e6fdff;
+  --sd: #7ff3ff;
+  --sl: #ffffff;
+}
+.vr-bot.web .mk-hull {
+  --t: #8fc4ff;
+  --sd: #2f63b4;
+  --sl: #b8dbff;
+}
+.vr-bot.web .mk-trim {
+  --t: #ffffff;
+  --sd: #a9c4ea;
+  --sl: #ffffff;
+}
+.vr-bot.ai .mk-hull {
+  --t: #ff9ae2;
+  --sd: #a43a8c;
+  --sl: #ffc2ee;
+}
+.vr-bot.ai .mk-trim {
+  --t: #fff0fb;
+  --sd: #d8a4cc;
+  --sl: #ffffff;
+}

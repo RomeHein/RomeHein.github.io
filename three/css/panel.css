@@ -578,3 +578,56 @@ button.app-link {
     animation: none;
   }
 }
+
+/* ---------------- the safe: a slider for each rabbit ---------------- */
+.vt-more {
+  margin: 0 0 10px;
+}
+.vt-more summary {
+  padding: 4px 0 8px;
+  font-size: 14px;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.vt-rows {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.vt-rows label {
+  display: grid;
+  grid-template-columns: 8px 68px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  background: #12156a;
+  box-shadow: inset 3px 0 0 var(--c2);
+  font-size: 13px;
+  color: #dfe2ff;
+}
+.vt-rows i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2d3290;
+}
+.vt-rows .on i {
+  background: var(--c2);
+  box-shadow: 0 0 10px var(--c2);
+}
+.vt-rows input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--c2);
+}
+.vt-rows em {
+  font: 400 12px var(--f-mono);
+  text-align: right;
+  color: var(--ink-dim);
+}
+.vt-rows .on em {
+  color: var(--c2);
+}

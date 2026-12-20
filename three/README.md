@@ -52,6 +52,13 @@ Three faces of the cube are always turned away, with what stands on them put dow
 turn to one of them, the face is painted and its machines come up behind the cube, out of sight; they go back down once
 the face is out of sight again (`js/orientation.js`). So nothing appears or disappears in the middle of a turn.
 
+### The safe
+
+The cube's last face (`js/faces/vault.js`) opens when "HAL" is typed on the board's screen, once the four hidden games are
+won (`secretFound()`, `js/board.js`). Each game won puts its rabbit on a column around the cube (`js/faces/rabbits.js`).
+The web and AI games do not exist yet: their rabbits are stand-ins, the maker's in other colours. To try the safe
+before then, add `?safe` to the address: it counts the four games as won and goes straight there.
+
 ### Writing for it
 
 - Move things with `transform` and `opacity`: they cost nothing. Avoid animating a size, a colour or a shadow.

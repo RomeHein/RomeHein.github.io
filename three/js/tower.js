@@ -8,6 +8,7 @@ import { buttonBase, smdR, sot23 } from "./parts.js";
 import { ICONS, pushButton } from "./board.js";
 import { ROLL } from "./orientation.js";
 import { mrHintText } from "./faces/maker-rabbit.js";
+import { vaultHint } from "./faces/vault.js";
 
 /* WELCOME in nixie tubes, each on a bracket jutting out of the tower's left wall */
 const NIXIE = [];
@@ -352,8 +353,8 @@ let mqPos = 0,
   mqText = MARQUEE;
 export function marqueeTick() {
   if (!mqHold && !ROLL.active) {
-    // on the maker face, its game's next step instead
-    const msg = mrHintText() || MARQUEE;
+    // on the maker face, its game's next step instead; on the last one, the safe's
+    const msg = mrHintText() || vaultHint() || MARQUEE;
     if (msg !== mqText) {
       mqText = msg;
       mqPos = 0;

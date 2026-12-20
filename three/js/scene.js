@@ -69,7 +69,7 @@ export const towerStage = at("tower", tower, towerLight, towerRig, { order: 1 })
 export const glassStage = at("glass", overlay, lights(nowhere), glassRig, { order: 2, room: 1024 });
 
 /* the cube: a stage per face, holding the wall (.cf) and what is built on it */
-const GROUP = { front: "aigroup", left: "mobgroup", back: "makgroup", right: "swgroup" };
+const GROUP = { front: "aigroup", left: "mobgroup", back: "makgroup", right: "swgroup", bottom: "vaultgroup" };
 const FACE_KEYS = ["bottom", "front", "right", "back", "left", "top"];
 export const faces = {}; // name → { wall, group, stage, d, l: its two shades }
 for (const k of FACE_KEYS) {
@@ -83,7 +83,7 @@ for (const k of FACE_KEYS) {
   faces[k] = { wall, group, wrap, d, l };
 }
 faces.top.wall.setAttribute("id", "board");
-FACE_KEYS.forEach((k, i) => (faces[k].stage = at(k, faces[k].wrap, cubeLight, cubeRig, { order: 3 + i, room: k === "bottom" ? 512 : undefined })));
+FACE_KEYS.forEach((k, i) => (faces[k].stage = at(k, faces[k].wrap, cubeLight, cubeRig, { order: 3 + i })));
 export const board = faces.top.wall,
   aiGroup = faces.front.group;
 
@@ -96,3 +96,15 @@ export const bgBack = div("bg-cubes back", world),
   bgFront = div("bg-cubes front", world);
 at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0, room: 1024 });
 at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 512 });
+
+/* what stands on those columns (faces/rabbits.js), in a frame turned like the tower's: behind it, or in front of all */
+export const perch = {};
+for (const [k, z, order] of [
+  ["back", -2000, 0.5],
+  ["front", 2400, 21],
+]) {
+  const r = rig();
+  r.set12(m(`translateZ(${z}px) ${VIEW}`));
+  perch[k] = div("perch", world);
+  at("perch " + k, perch[k], lights(nowhere), r, { order, room: 512 });
+}

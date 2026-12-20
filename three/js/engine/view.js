@@ -93,6 +93,7 @@ export function rig(parent = view.root) {
   parent.add(g);
   return g;
 }
+let sized = "";
 /* the canvas's size, and the world's scale and place in it */
 export function fit({ w, h, s, tx, ty, page = w }) {
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -100,8 +101,13 @@ export function fit({ w, h, s, tx, ty, page = w }) {
   Object.assign(view.camera, { left: -tx / s, right: (w - tx) / s, top: ty / s, bottom: -(h - ty) / s });
   if (!view.renderer) return;
   view.camera.updateProjectionMatrix();
-  view.renderer.setPixelRatio(dpr);
-  view.renderer.setSize(w, h);
+  // (a new size empties the canvas: only when it is one)
+  const size = `${w} ${h} ${dpr}`;
+  if (sized !== size) {
+    sized = size;
+    view.renderer.setPixelRatio(dpr);
+    view.renderer.setSize(w, h);
+  }
   SHARED.uView.value.set(dpr, h, tx, ty);
   SHARED.uScale.value = s;
   SHARED.uPage.value.x = page;

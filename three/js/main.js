@@ -3,14 +3,16 @@
    cube, open its face, fill the panel); keys, deep links, fitting the
    scene to the window, and the start-up sequence.
    ===================================================================== */
-import { $$, el, onFrame, reduce } from "./core.js";
-import { displayEl, FACES, blinkScreenLeds, buildModules, buildParts, buildScreen, buildTraces, chipFlash, fitAll, modules, pressKnob, setLed, wave } from "./board.js";
+import { $$, eio, el, onFrame, reduce, tween } from "./core.js";
+import { displayEl, FACES, blinkScreenLeds, buildModules, buildParts, buildScreen, buildTraces, chipFlash, fitAll, modules, pressKnob, secretsAll, setLed, wave } from "./board.js";
 import { buildDisplay, buildNixie, buildTower, buildTowerParts, placeLinks, showSeg } from "./tower.js";
 import { aiChatter, aiClose, aiOpen, buildAI } from "./faces/ai.js";
 import { buildMobile, mobOff, mobOn } from "./faces/mobile.js";
 import { buildSoftware, swClose, swOpen } from "./faces/software.js";
 import { buildMaker, makClose, makSet, makStart } from "./faces/maker.js";
 import { fitLabels } from "./faces/kit.js";
+import { buildVault, vaultClose, vaultOpen } from "./faces/vault.js";
+import { buildRabbits } from "./faces/rabbits.js";
 import { buildBgCubes } from "./background.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
@@ -49,11 +51,13 @@ export async function select(i, press = false) {
   modules.forEach((m, k) => m.classList.toggle("active", k === i));
   $$(".feed").forEach((f, k) => f.classList.toggle("active", k === i));
   switches.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-  renderPanel(i === HAL ? -1 : i);
+  renderPanel(i);
   setHash(i === HAL ? -1 : i);
   const face = i === HAL ? "bottom" : FACES[i];
   if (i === HAL) soon(faces.bottom.stage, faces.back.stage); // (the maker's shows next to HAL)
   else if (face) soon(faces[face].stage);
+
+  if (i !== HAL) stepBack(0);
 
   // 0) a topic face is up: roll the board back on top first. What works on that face goes on until it is out of sight
   bring(null);
@@ -61,6 +65,7 @@ export async function select(i, press = false) {
   mobOff();
   swClose();
   makClose();
+  vaultClose();
   if (!isHome()) {
     setLed("pink", true);
     await rollTo(HOME, 900);
@@ -83,11 +88,13 @@ export async function select(i, press = false) {
   // 2) the cube rolls over the module's edge: the topic's own face comes up on top (HAL's: it turns right over)
   setLed("pink", true);
   if (face === "front") aiOpen();
+  if (i === HAL) stepBack(1);
   await rollTo(FACE_UP[face], i === HAL ? 2000 : 1400);
   if (my !== seqId) return;
   if (face === "left") mobOn();
   if (face === "right") swOpen();
   if (face === "back") makStart();
+  if (face === "bottom") vaultOpen();
   setLed("pink", false);
 }
 
@@ -103,6 +110,21 @@ addEventListener("hashchange", () => select(topicFromHash(location.hash)));
 
 /* ---------------- fit the 1440×900 composition ---------------- */
 const canvas = el("#canvas");
+let back = 0, // small screens: how far the view has stepped back, 0…1, to show the columns around the cube (the safe)
+  stepping = null;
+function stepBack(to) {
+  if (stepping) stepping.stop();
+  const from = back;
+  if (from === to) return;
+  stepping = tween(
+    900,
+    t => {
+      back = from + (to - from) * t;
+      if (innerWidth <= 1100) resize();
+    },
+    eio,
+  );
+}
 function resize() {
   const W = document.documentElement.clientWidth || innerWidth,
     H = innerHeight,
@@ -114,12 +136,15 @@ function resize() {
   } else {
     // the cube alone, the panel under it
     const s = Math.min(W / 860, 0.9),
-      h = Math.round(700 * s);
+      h = Math.round(700 * s),
+      far = Math.min(W / 1420, h / 880),
+      mix = (a, b) => a + (b - a) * back;
     canvas.style.height = h + "px";
-    fit({ w: W, h, s, tx: W / 2 - 600 * s, ty: -120 * s });
+    fit({ w: W, h, s: mix(s, far), tx: mix(W / 2 - 600 * s, W / 2 - 722 * far), ty: mix(-120 * s, (h - 880 * far) / 2) });
   }
-  towerStage.show(wide);
-  glassStage.show(wide);
+  towerStage.show(wide || back > 0);
+  glassStage.show(wide || back > 0);
+  if (back && !wide) return; // (sharp enough: it shows less than before)
   // painted again when the screen shows more (or fewer) pixels
   const k = sharpness();
   for (const s of stages) if (s.k !== k) s.repaint(k);
@@ -183,6 +208,8 @@ async function boot() {
   buildMaker();
   buildSoftware();
   buildBgCubes();
+  buildRabbits();
+  buildVault();
   fitAll(); // (every part gets its style here: done while the fonts are on their way)
   await lettering;
   fitLetters();
@@ -196,7 +223,10 @@ async function boot() {
   const initial = topicFromHash(location.hash);
   await intro();
   placeLinks(); // (the tower stands where it stays)
-  select(initial);
+  if (/[?&]safe\b/.test(location.search)) {
+    secretsAll();
+    select(HAL);
+  } else select(initial);
   preloadImages();
 }
 boot();

@@ -84,7 +84,7 @@ export const MR_RB = [
     ears: [-1, 3.6, 11.5], // where the ears stand (mirrored across), leaning back and out
   },
 ];
-const MR_EAR = [
+export const MR_EAR = [
   [-1.5, -2, 0, 1.5, 2, 13, "mk-hull"],
   [1.5, -1.2, 2.5, 2.1, 1.2, 11.5, "mk-trim"],
 ];
