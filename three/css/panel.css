@@ -538,6 +538,11 @@ button.app-link {
 .no-webgl .m-socials {
   display: flex;
 }
+/* (a browser too old for the scene's code: nothing answers to these) */
+.no-scene .keys,
+.no-scene .linkbtn {
+  display: none;
+}
 .m-socials a {
   color: var(--ink-dim);
   text-decoration: none;

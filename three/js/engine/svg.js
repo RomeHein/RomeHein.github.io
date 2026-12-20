@@ -4,7 +4,7 @@
    from the same rules as the rest of the scene.
    ===================================================================== */
 import { cascade, reaches, sub } from "./style.js";
-import { css, rgba, len, shadows, split, font, FONTS } from "./css.js";
+import { css, rgba, len, shadows, split, font, write, FONTS } from "./css.js";
 import { transform } from "./mat.js";
 import { TRACK } from "./part.js";
 import { polyline, pointAt } from "./trails.js";
@@ -269,8 +269,7 @@ function word(ctx, n, s, root, k, glow) {
     along = n.kids.find(q => q.tag === "textpath");
   ctx.font = f.css;
   if (along) return onPath(ctx, byId(root, along.attrs.href.slice(1)), str, ls, paintOf(ctx, s.fill, n, s, root));
-  if ("letterSpacing" in ctx) ctx.letterSpacing = ls + "px";
-  const w = ctx.measureText(str).width,
+  const w = ctx.measureText(str).width + ls * [...str].length,
     x = num(n, "x") - (s.textAnchor === "middle" ? w / 2 : s.textAnchor === "end" ? w : 0),
     y = num(n, "y") + (s.dominantBaseline === "central" || s.dominantBaseline === "middle" ? size * 0.35 : 0),
     fill = paintOf(ctx, s.fill, n, s, root),
@@ -278,17 +277,16 @@ function word(ctx, n, s, root, k, glow) {
     ink = () => {
       if (fill) {
         ctx.fillStyle = fill;
-        ctx.fillText(str, x, y);
+        write(ctx, str, x, y, ls);
       }
       if (line) {
         ctx.strokeStyle = line;
         ctx.lineWidth = len(s.strokeWidth);
-        ctx.strokeText(str, x, y);
+        write(ctx, str, x, y, ls, "strokeText");
       }
     };
   shine(ctx, glow, k, ink);
   ink();
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
 }
 /* letters along a path (<textPath>), each one turned the way the path goes */
 function onPath(ctx, path, str, ls, fill) {

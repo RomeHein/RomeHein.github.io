@@ -28,6 +28,19 @@
       );
     </script>
 
+    <!-- a browser too old for the scene's code (Safari before 16.4, for example): the texts alone -->
+    <script>
+      addEventListener("error", e => {
+        const body = document.getElementById("pBody");
+        if (!e.message || !body || body.firstChild) return;
+        document.body.className = "no-webgl no-scene";
+        document.getElementById("mSocials").innerHTML = PROFILE.links.map(l => `<a href="${l.url}">${l.label}</a>`).join("");
+        body.innerHTML =
+          `<h1>${PROFILE.name}</h1><p class="lead">${PROFILE.lead}</p><p>The 3D scene needs a more recent browser.</p>` +
+          TOPICS.map(t => `<h2>${t.name}</h2><p>${t.description}</p>`).join("");
+      });
+    </script>
+
     <!-- the scene: ES modules, no build step; js/main.js boots it -->
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.js" } }

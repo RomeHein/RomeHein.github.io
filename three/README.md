@@ -2,8 +2,8 @@
 
 The same site as the one at the root of this repository, with everything it does: the intro, the four faces and
 their machines, the phone and its apps, the two games, the terminal, the side panel, phones and tablets. The scene
-is drawn by the GPU on one canvas instead of thousands of elements in CSS 3D, which costs the visitor's computer about
-ten times less.
+is drawn by the GPU on one canvas instead of thousands of elements in CSS 3D. It takes the processor about ten times less
+work in Chrome and Safari, six times less in Firefox, and no longer misses frames.
 
 To see both, from the root of the repository:
 
@@ -12,6 +12,9 @@ python3 -m http.server 8765
 ```
 
 The published site is at http://127.0.0.1:8765/, this one at http://127.0.0.1:8765/three/. There is no build step.
+
+It runs in Safari 16.4, Chrome 99 and Firefox 112, or later. Older browsers, and those without WebGL, get the texts in the
+side panel.
 
 ## What is where
 

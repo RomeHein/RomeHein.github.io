@@ -12,6 +12,7 @@
    ===================================================================== */
 import { $$, box, cyl, div, eio, eout, px, reduce, view } from "../core.js";
 import { Pen } from "../engine/pen.js";
+import { outline } from "../engine/css.js";
 import { D2R, ISO, YAW, mv, qMat, rx, ry } from "../math.js";
 import { faces } from "../scene.js";
 import { eCap, smdC, smdR } from "../parts.js";
@@ -650,7 +651,8 @@ function swDraw() {
   c.clearRect(0, 0, W, H);
   c.save();
   c.beginPath();
-  c.roundRect(0, 0, W, H, (9 * W) / (SWL.bez.w - 20));
+  const r = (9 * W) / (SWL.bez.w - 20);
+  outline(c, 0, 0, W, H, Array(4).fill([r, r]));
   c.clip();
   c.fillStyle = "#04110f";
   c.fillRect(0, 0, W, H);

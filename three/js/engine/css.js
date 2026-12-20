@@ -605,8 +605,8 @@ export function text(ctx, str, x, y, o, k = 1) {
   }
   ctx.restore();
 }
-/* letter spacing: not every browser's canvas has it */
-function write(ctx, str, x, y, ls, how = "fillText") {
+/* letter spacing: a canvas has it since Safari 18.4, letter by letter before */
+export function write(ctx, str, x, y, ls, how = "fillText") {
   if (!ls) return ctx[how](str, x, y);
   if ("letterSpacing" in ctx) {
     ctx.letterSpacing = ls + "px";
@@ -614,8 +614,10 @@ function write(ctx, str, x, y, ls, how = "fillText") {
     ctx.letterSpacing = "0px";
     return;
   }
+  let to = 0,
+    n = 0;
   for (const ch of str) {
-    ctx[how](ch, x, y);
-    x += ctx.measureText(ch).width + ls;
+    to += ch.length; // (measured with what comes before: letters lean on each other)
+    ctx[how](ch, x + ctx.measureText(str.slice(0, to)).width - ctx.measureText(ch).width + ls * n++, y);
   }
 }
