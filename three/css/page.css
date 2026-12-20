@@ -23,7 +23,8 @@ body {
   height: 100%;
 }
 body {
-  background: radial-gradient(1400px 900px at 30% 0%, #0b0e55 0%, var(--bg) 45%, var(--bg-deep) 100%);
+  /* (the plain colour is for Safari, behind an iPhone's status bar) */
+  background: #0b0e55 radial-gradient(1400px 900px at 30% 0%, #0b0e55 0%, var(--bg) 45%, var(--bg-deep) 100%);
   color: var(--ink);
   font-family: var(--f-body);
   overflow-x: hidden;
@@ -87,6 +88,10 @@ a {
 
 /* ---------------- small screens ---------------- */
 @media (max-width: 1100px) {
+  html {
+    height: auto; /* as long as the page: its background does not start again under the first screen */
+    min-height: 100%;
+  }
   .stage {
     height: auto;
   }
