@@ -67,14 +67,19 @@ a {
   z-index: 200;
   pointer-events: none;
 }
-.no-webgl {
+/* no WebGL: a line of text where the scene would be */
+.no-webgl .canvas p {
   position: absolute;
   left: 0;
   right: 430px;
   top: 45%;
+  margin: 0;
   padding: 0 24px;
   text-align: center;
   color: var(--ink-dim);
+}
+.no-webgl .tower-links {
+  display: none;
 }
 
 /* ---------------- small screens ---------------- */
@@ -89,7 +94,11 @@ a {
   .tower-links {
     display: none;
   }
-  .no-webgl {
-    right: 0;
+  .no-webgl .canvas {
+    height: auto !important;
+  }
+  .no-webgl .canvas p {
+    position: static;
+    padding: 28px 24px;
   }
 }

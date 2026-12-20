@@ -24,30 +24,34 @@ export const during = (on, dur, fn, ease = eio) =>
     onFrame(step);
   });
 export const mkWait = (gen, ms) => new Promise(r => setTimeout(r, reduce ? 0 : ms));
-/* the size a label can have to fit in `w`, measured at 100px */
-const ruler = document.createElement("canvas").getContext("2d");
-function fits(text, w, { min = 6, max, wt = 600, fam, ls = 0.06 }) {
-  ruler.font = `${wt} 100px ${fam}`;
-  const wide = ruler.measureText(text).width + ls * 100 * text.length;
-  return Math.max(min, Math.min(max, (w / wide) * 100));
-}
+export const SW_MONO = "'Share Tech Mono', ui-monospace, monospace";
+const SW_BODY = "'Chakra Petch', system-ui, sans-serif",
+  ruler = document.createElement("canvas").getContext("2d"),
+  fitted = new Map(); // label → what it was fitted with
 /* Labels are sized by measurement: each one gets the largest size (up to `max`) that fits its width */
-export const SW_BODY = "'Chakra Petch', system-ui, sans-serif",
-  SW_MONO = "'Share Tech Mono', ui-monospace, monospace";
 export function swFit(el, text, w, max, o = {}) {
-  const f = { min: 6, wt: 600, fam: SW_BODY, ls: 0.06, ...o, max },
-    sz = fits(text, w, f);
+  const f = { min: 6, wt: 600, fam: SW_BODY, ls: 0.06, ...o, text, w, max };
   el.textContent = text;
-  if (el.inside) {
-    // lettering of a drawing
-    el.setAttribute("font-size", sz.toFixed(2));
-    el.setAttribute("letter-spacing", (f.ls * sz).toFixed(2));
-  } else {
-    el.style.fontSize = sz.toFixed(2) + "px";
-    el.style.letterSpacing = f.ls + "em";
-  }
+  if (fitted.size > 400) for (const l of fitted.keys()) if (!l.stage) fitted.delete(l); // (those that left the scene)
+  fitted.set(el, f);
+  fit(el, f);
   return el;
 }
+function fit(el, { text, w, min, max, wt, fam, ls }) {
+  ruler.font = `${wt} 100px ${fam}`;
+  const wide = ruler.measureText(text).width + ls * 100 * text.length, // at 100px
+    size = Math.max(min, Math.min(max, (w / wide) * 100));
+  if (el.inside) {
+    // lettering of a drawing
+    el.setAttribute("font-size", size.toFixed(2));
+    el.setAttribute("letter-spacing", (ls * size).toFixed(2));
+  } else {
+    el.style.fontSize = size.toFixed(2) + "px";
+    el.style.letterSpacing = ls + "em";
+  }
+}
+/* all of them once more: their fonts have come */
+export const fitLabels = () => fitted.forEach((f, el) => fit(el, f));
 /* a line of lettering over the cube, in the world's coordinates: what a hologram says. It stands on the line at `y`,
    around `x` or from there on */
 export class Caption {

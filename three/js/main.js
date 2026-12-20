@@ -10,13 +10,14 @@ import { aiChatter, aiClose, aiOpen, buildAI } from "./faces/ai.js";
 import { buildMobile, mobOff, mobOn } from "./faces/mobile.js";
 import { buildSoftware, SW, swClose, swOpen } from "./faces/software.js";
 import { buildMaker, makClose, makOpen, MK } from "./faces/maker.js";
+import { fitLabels } from "./faces/kit.js";
 import { buildBgCubes } from "./background.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
 import { applyQ, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
 import { faces, glassStage, towerStage } from "./scene.js";
 import { soon, stages } from "./engine/stage.js";
-import { createView, fit, run, sharpness } from "./engine/view.js";
+import { createView, fit, run, sharpness, view } from "./engine/view.js";
 import { listen } from "./engine/input.js";
 import { forgetText } from "./engine/layout.js";
 
@@ -138,16 +139,36 @@ function preloadImages() {
   else setTimeout(load, 1000);
 }
 /* the lettering is painted once: its fonts have to be there (two seconds at most, then with what there is) */
-const fonts = () =>
-  Promise.race([
-    Promise.all(["400 20px Michroma", "400 20px 'Chakra Petch'", "500 20px 'Chakra Petch'", "600 20px 'Chakra Petch'", "400 20px 'Share Tech Mono'"].map(f => document.fonts.load(f, "Aé›·"))),
-    new Promise(r => setTimeout(r, 2000)),
-  ]).catch(() => {});
+const FONTS = ["400 20px Michroma", "400 20px 'Chakra Petch'", "500 20px 'Chakra Petch'", "600 20px 'Chakra Petch'", "400 20px 'Share Tech Mono'"];
+async function fonts() {
+  const css = el("#fonts");
+  if (!css.sheet) await new Promise(r => (css.addEventListener("load", r), css.addEventListener("error", r)));
+  await Promise.all(FONTS.map(f => document.fonts.load(f, "Aé›·")));
+}
+/* everything that is sized by measuring its letters */
+function fitLetters() {
+  forgetText();
+  fitLabels();
+  fitAll();
+}
+/* fonts that come after the lettering was painted: once more, then */
+function watchFonts() {
+  const loaded = () => [...document.fonts].filter(f => f.status === "loaded").length;
+  let n = loaded();
+  document.fonts.addEventListener("loadingdone", () => {
+    if (n === (n = loaded())) return;
+    fitLetters();
+    for (const s of stages) s.repaint();
+  });
+}
 
 /* ---------------- boot ---------------- */
 async function boot() {
-  createView(canvas);
-  await fonts();
+  if (!createView(canvas)) {
+    document.body.classList.add("no-webgl");
+    canvas.insertAdjacentHTML("beforeend", "<p>The 3D scene needs WebGL, which is off in this browser. The panel has everything.</p>");
+  }
+  const lettering = Promise.race([fonts(), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
   buildDisplay();
   buildTraces();
   buildModules();
@@ -161,24 +182,21 @@ async function boot() {
   buildMobile();
   buildMaker();
   buildSoftware();
-  fitAll();
   buildBgCubes();
+  fitAll(); // (every part gets its style here: done while the fonts are on their way)
+  await lettering;
+  fitLetters();
+  watchFonts();
   resize();
   showSeg("");
   applyQ(HOME);
   setIntro();
-  listen(canvas.querySelector("canvas"));
+  listen(view.canvas);
   run();
   const initial = topicFromHash(location.hash);
   await intro();
   placeLinks(); // (the tower stands where it stays)
   select(initial);
   preloadImages();
-  // fonts that came late: letter by letter again
-  document.fonts.addEventListener("loadingdone", () => {
-    forgetText();
-    fitAll();
-    for (const s of stages) s.repaint();
-  });
 }
 boot();

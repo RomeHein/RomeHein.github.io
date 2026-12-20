@@ -535,6 +535,9 @@ button.app-link {
   display: none;
   gap: 14px;
 }
+.no-webgl .m-socials {
+  display: flex;
+}
 .m-socials a {
   color: var(--ink-dim);
   text-decoration: none;

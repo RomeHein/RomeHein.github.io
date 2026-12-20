@@ -14,9 +14,8 @@ import { flush, stages } from "./stage.js";
 
 THREE.ColorManagement.enabled = false; // colours stay the CSS's sRGB values, blended like the browser does
 
-export const WORLD = { w: 1440, h: 900 };
 export const view = {
-  renderer: null,
+  renderer: null, // (null as well when the browser has no WebGL: everything goes on, undrawn)
   canvas: null,
   scene: new THREE.Scene(),
   root: new THREE.Group(), // the world, in the CSS's axes
@@ -39,8 +38,15 @@ view.root.matrix.makeScale(1, -1, 1);
 view.scene.add(view.root);
 view.camera.position.z = 2500;
 
+/* the canvas, in `parent`. False: this browser has no WebGL */
 export function createView(parent) {
-  const r = (view.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }));
+  let r;
+  try {
+    r = view.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  } catch {
+    view.canvas = document.createElement("canvas");
+    return false;
+  }
   r.autoClear = false;
   r.outputColorSpace = THREE.LinearSRGBColorSpace; // no conversion on the way out either
   view.canvas = r.domElement;
@@ -53,6 +59,7 @@ export function createView(parent) {
     for (const s of stages) s.repaint();
     view.dirty = true;
   });
+  return true;
 }
 /* the page's background: one triangle over the whole view */
 function background() {
@@ -91,6 +98,7 @@ export function fit({ w, h, s, tx, ty, page = w }) {
   const dpr = Math.min(2, devicePixelRatio || 1);
   Object.assign(view, { w, h, s, tx, ty, dpr });
   Object.assign(view.camera, { left: -tx / s, right: (w - tx) / s, top: ty / s, bottom: -(h - ty) / s });
+  if (!view.renderer) return;
   view.camera.updateProjectionMatrix();
   view.renderer.setPixelRatio(dpr);
   view.renderer.setSize(w, h);
@@ -116,6 +124,7 @@ function frame(now) {
 export function step(now) {
   tick(now);
   for (const fn of view.before) fn(now);
+  if (!view.renderer) return;
   if (flush(view.renderer, now > view.fast ? 4 : 2)) view.dirty = true;
   if (!view.dirty) return;
   view.dirty = false;

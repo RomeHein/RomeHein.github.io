@@ -2,7 +2,7 @@
    INTRO — the cube rises out of the dark, then the tower; a pick-and-place
    column lowers the core chip onto its pads; everything powers up.
    ===================================================================== */
-import { $, $$, box, div, eio, hurry, reduce, tween } from "./core.js";
+import { $, $$, box, div, hurry, reduce, tween, view } from "./core.js";
 import { board, placeTower } from "./scene.js";
 import { BGC, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
@@ -29,9 +29,10 @@ function powerUp() {
   setTimeout(marqueeTick, reduce ? 0 : 700);
   document.body.classList.remove("intro");
 }
+const skipped = () => reduce || !view.renderer;
 /* before the first frame is drawn: everything is down, in the dark */
 export function setIntro() {
-  if (reduce) return;
+  if (skipped()) return;
   $("#world").classList.add("off");
   sinkCube(820);
   placeTower(1000);
@@ -42,7 +43,7 @@ export function setIntro() {
   CHIPBOX.r.style.visibility = "hidden"; // not there while the cube rises
 }
 export async function intro() {
-  if (reduce) return powerUp();
+  if (skipped()) return powerUp();
   hurry(6000);
   await wait(250);
   BGC.cubes.forEach(({ g, c }, i) =>
@@ -98,4 +99,3 @@ export async function intro() {
   });
   powerUp();
 }
-export { eio };

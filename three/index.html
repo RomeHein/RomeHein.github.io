@@ -7,9 +7,12 @@
     <meta name="description" content="Romain Cayzac: mobile projects, AI, software development and maker projects." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- the scene's lettering is painted once, so its fonts are fetched right away (js/main.js waits for them) -->
     <link
+      id="fonts"
       href="https://fonts.googleapis.com/css2?family=Michroma&family=Chakra+Petch:wght@400;500;600&family=Share+Tech+Mono&display=swap"
       rel="stylesheet"
+      onload="['400 20px Michroma', '400 20px Chakra Petch', '500 20px Chakra Petch', '600 20px Chakra Petch', '400 20px Share Tech Mono'].forEach(f => document.fonts.load(f))"
     />
     <link rel="stylesheet" href="css/page.css" />
     <link rel="stylesheet" href="css/panel.css" />
@@ -20,9 +23,48 @@
 
     <!-- the scene: ES modules, no build step; js/main.js boots it -->
     <script type="importmap">
-      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js" } }
+      { "imports": { "three": "./vendor/three.module.js" } }
     </script>
     <script type="module" src="js/main.js"></script>
+    <!-- all of them at once, instead of one import after the other -->
+    <link rel="modulepreload" href="vendor/three.module.js" />
+    <link rel="modulepreload" href="vendor/three.core.js" />
+    <link rel="modulepreload" href="js/main.js" />
+    <link rel="modulepreload" href="js/core.js" />
+    <link rel="modulepreload" href="js/engine/part.js" />
+    <link rel="modulepreload" href="js/engine/style.js" />
+    <link rel="modulepreload" href="js/engine/css.js" />
+    <link rel="modulepreload" href="js/engine/motion.js" />
+    <link rel="modulepreload" href="js/engine/mat.js" />
+    <link rel="modulepreload" href="js/engine/view.js" />
+    <link rel="modulepreload" href="js/engine/shaders.js" />
+    <link rel="modulepreload" href="js/engine/atlas.js" />
+    <link rel="modulepreload" href="js/engine/stage.js" />
+    <link rel="modulepreload" href="js/engine/layout.js" />
+    <link rel="modulepreload" href="js/engine/trails.js" />
+    <link rel="modulepreload" href="js/engine/svg.js" />
+    <link rel="modulepreload" href="js/engine/look.js" />
+    <link rel="modulepreload" href="js/engine/input.js" />
+    <link rel="modulepreload" href="js/scene.js" />
+    <link rel="modulepreload" href="js/math.js" />
+    <link rel="modulepreload" href="js/board.js" />
+    <link rel="modulepreload" href="js/parts.js" />
+    <link rel="modulepreload" href="js/tower.js" />
+    <link rel="modulepreload" href="js/orientation.js" />
+    <link rel="modulepreload" href="js/faces/maker-rabbit.js" />
+    <link rel="modulepreload" href="js/blackout.js" />
+    <link rel="modulepreload" href="js/faces/kit.js" />
+    <link rel="modulepreload" href="js/faces/maker.js" />
+    <link rel="modulepreload" href="js/engine/pen.js" />
+    <link rel="modulepreload" href="js/faces/ai.js" />
+    <link rel="modulepreload" href="js/intro.js" />
+    <link rel="modulepreload" href="js/background.js" />
+    <link rel="modulepreload" href="js/faces/ai-lab.js" />
+    <link rel="modulepreload" href="js/faces/brain.js" />
+    <link rel="modulepreload" href="js/faces/mobile.js" />
+    <link rel="modulepreload" href="js/panel.js" />
+    <link rel="modulepreload" href="js/faces/rabbit.js" />
+    <link rel="modulepreload" href="js/faces/software.js" />
   </head>
   <body class="intro">
     <div class="stage" id="stage">
