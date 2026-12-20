@@ -4,7 +4,7 @@
    ===================================================================== */
 import { $, $$, box, div, hurry, reduce, tween, view } from "./core.js";
 import { board, placeTower } from "./scene.js";
-import { BGC, bgPulse } from "./background.js";
+import { BGC, SEATS, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
 import { nixieWarmUp, marqueeTick } from "./tower.js";
 import { sinkCube } from "./orientation.js";
@@ -36,9 +36,10 @@ export function setIntro() {
   $("#world").classList.add("off");
   sinkCube(820);
   placeTower(1000);
-  BGC.cubes.forEach(({ g }) => {
+  BGC.cubes.forEach(({ g, c }) => {
     g.style.transform = "translateY(700px)";
     g.style.opacity = 0;
+    if (c.seat) SEATS[c.seat.id].put(700, 0);
   });
   CHIPBOX.r.style.visibility = "hidden"; // not there while the cube rises
 }
@@ -54,6 +55,7 @@ export async function intro() {
           t => {
             g.style.transform = `translateY(${(700 * (1 - t)).toFixed(1)}px)`;
             g.style.opacity = Math.min(1, t * 1.6);
+            if (c.seat) SEATS[c.seat.id].put(700 * (1 - t), Math.min(1, t * 1.6));
           },
           easeBack,
         ),

@@ -224,8 +224,8 @@ async function boot() {
   await intro();
   placeLinks(); // (the tower stands where it stays)
   if (/[?&]safe\b/.test(location.search)) {
-    secretsAll();
-    select(HAL);
+    const my = seqId;
+    secretsAll(reduce || innerWidth <= 1100 ? 0 : 650).then(() => setTimeout(() => my === seqId && select(HAL), reduce ? 0 : 1300));
   } else select(initial);
   preloadImages();
 }

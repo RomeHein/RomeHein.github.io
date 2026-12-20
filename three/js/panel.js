@@ -84,8 +84,8 @@ export const vaultPanel = {
     const lock = VAULT.step ? "lock 1 open" : "locked";
     if ($("#pState").textContent !== lock) $("#pState").textContent = lock;
     const say = VAULT.step
-      ? "The first lock is open: the outer ring has turned and half of the bolts are back. The inner ring still holds."
-      : "Four rabbits, one light. Turn each knob until its rabbit's laser hits the prism, next to the social buttons.";
+      ? "The first lock is open: the key is in, the discs have turned as one and half of the bolts are back. The wheel still holds."
+      : "Four rabbits, one light. Each knob turns a rabbit and a disc of the lock. When its laser hits the prism, next to the social buttons, the disc's gate faces the key.";
     if ($("#vtSay").textContent !== say) $("#vtSay").textContent = say; // (read aloud when it changes)
     this.rows.forEach(({ row, range, state }, i) => {
       const r = RABBITS[i];

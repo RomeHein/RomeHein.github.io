@@ -95,7 +95,7 @@ at("words", words, lights(nowhere), wordsRig, { order: 9.47, room: 1024 });
 export const bgBack = div("bg-cubes back", world),
   bgFront = div("bg-cubes front", world);
 at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0, room: 1024 });
-at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 512 });
+at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 1024 });
 
 /* what stands on those columns (faces/rabbits.js), in a frame turned like the tower's: behind it, or in front of all */
 export const perch = {};

@@ -20,6 +20,26 @@
 .bg-cubes.front {
   --k: 0.3;
 }
+.bgc-draw {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+/* (in focus: a rabbit stands there, js/faces/rabbits.js) */
+.bgc-draw.seat {
+  --k: 1;
+}
+.bgc-tr.seat {
+  stroke: rgba(122, 114, 232, 0.5);
+}
+.bgc-pad {
+  fill: #6a63c8;
+}
+.bgc-ink {
+  fill: none;
+  stroke: rgba(170, 176, 255, 0.3);
+  stroke-width: 1.2;
+}
 .bgc-top {
   fill: #161a52;
 }
@@ -52,11 +72,21 @@
   stroke-linecap: round;
   opacity: 0;
 }
+/* the light in a seat's traces, while its rabbit is at work */
+.bgc-feed {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0;
+}
 .front .bgc-top {
   fill: #0e1142;
 }
 .front .bgc-tr {
   stroke: rgba(90, 80, 190, 0.3);
+}
+.front .bgc-tr.seat {
+  stroke: rgba(110, 102, 214, 0.5);
 }
 
 /* ---------------- intro: everything off, the chip is placed, power-up ---------------- */

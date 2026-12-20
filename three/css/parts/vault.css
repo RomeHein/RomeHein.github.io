@@ -121,19 +121,109 @@
 }
 .vt-ring {
   --cs0: #14173f;
-  --cs1: #343a80;
-  --cs2: #6067b4;
+  --cs1: #4a4f94;
+  --cs2: #7e85cc;
   --ct: #2b3076;
 }
 .vt-ring .cyl-top {
-  background: radial-gradient(circle, #1d2160 0 55%, #343a86 70%, #252a6c 100%);
-}
-.vt-ring.in {
-  --cs1: #4a4f94;
-  --cs2: #7e85cc;
-}
-.vt-ring.in .cyl-top {
   background: radial-gradient(circle, #14173f 0 40%, #3d4390 75%, #4d54a4 100%);
+}
+/* the four discs: dark steel, a line of their rabbit's colour under the teeth */
+.vt-disc {
+  --cs0: #14173f;
+  --cs1: #3a407f;
+  --cs2: #6c73b8;
+  --ct: #2f3578;
+}
+.vt-disc .cyl-top {
+  background: conic-gradient(#343a80, #4a5199 12%, #2c3172 30%, #3d4389 50%, #525aa4 62%, #2b3070 82%, #343a80);
+}
+.vt-hue {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 3;
+  opacity: 0.75;
+}
+.vt-num {
+  fill: #c9cffa;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 9.5px;
+  text-anchor: middle;
+}
+.vt-hole {
+  fill: #0d0f34;
+  stroke: #6a72c4;
+  stroke-width: 1;
+}
+.vt-slot {
+  fill: #080a28;
+}
+.vt-tooth {
+  --t: #6a72b4;
+  --sd: #1b1f52;
+  --sl: #4d5398;
+}
+.vt-gate {
+  --t: color-mix(in srgb, var(--c) 70%, #ffffff);
+  --sd: color-mix(in srgb, var(--c) 45%, #14173f);
+  --sl: var(--c);
+}
+.vt-rail {
+  --t: #c6ccf2;
+  --sd: #4b5190;
+  --sl: #969dd4;
+}
+.vt-inlay {
+  --t: color-mix(in srgb, var(--c) 26%, #0a0c2a);
+  --sd: #0c0e30;
+  --sl: #14163c;
+}
+.on .vt-inlay {
+  --t: color-mix(in srgb, var(--c) 82%, #ffffff);
+  --sd: var(--c);
+  --sl: var(--c);
+}
+.hot .vt-inlay {
+  --t: #fff8e6;
+  --sd: #ffe2a8;
+  --sl: #fff1d0;
+}
+/* the key, in its bed */
+.vt-bed {
+  --t: #1c2060;
+  --sd: #14174a;
+  --sl: #3a2f80;
+}
+.vt-key {
+  --t: #f2f4ff;
+  --sd: #7e86c0;
+  --sl: #c3c9ee;
+}
+/* a shaft, its pinions, its bearing */
+.vt-rod {
+  --cs0: #23274f;
+  --cs1: #7f87c0;
+  --cs2: #e3e7ff;
+  --ct: #8f97cc;
+}
+.vt-spline {
+  --t: var(--c);
+  --sd: var(--c);
+  --sl: var(--c);
+}
+.vt-cog {
+  --t: #d9def8;
+  --sd: #5a619e;
+  --sl: #a9b0e2;
+  --cs0: #3a3f72;
+  --cs1: #9098cc;
+  --cs2: #eef0ff;
+  --ct: #b4bbe6;
+}
+.vt-block {
+  --t: #4d54ae;
+  --sd: #1b1f58;
+  --sl: #5a4aa4;
 }
 .vt-tick {
   fill: none;
@@ -152,19 +242,6 @@
 }
 .vt-bezel .cyl-top {
   box-shadow: inset 0 0 0 1.5px #5a61b4;
-}
-.vt-lamp {
-  --cs0: #1a1c44;
-  --cs1: #262a5e;
-  --cs2: #3a3f80;
-}
-.vt-lamp .cyl-top {
-  background: color-mix(in srgb, var(--c) 24%, #10122f);
-  transition: background 0.3s, box-shadow 0.3s;
-}
-.vt-lamp.on .cyl-top {
-  background: color-mix(in srgb, var(--c) 78%, #ffffff);
-  box-shadow: 0 0 14px 4px var(--c);
 }
 .vt-spoke {
   --t: #c6ccf2;
@@ -217,14 +294,28 @@
   --cs2: #4c53a4;
   --ct: #14174a;
 }
-.vt-kbase .cyl-top {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, #343a8c);
-  transition: box-shadow 0.3s;
+.vt-turret {
+  --cs0: #121540;
+  --cs1: #31378a;
+  --cs2: #6a55b8;
+  --ct: #20245f;
 }
-.vt-k.on .vt-kbase .cyl-top {
-  box-shadow:
-    inset 0 0 0 2.5px var(--c),
-    0 0 16px 3px var(--c);
+/* a band of light around it */
+.vt-band {
+  --cs0: color-mix(in srgb, var(--c) 18%, #0c0e30);
+  --cs1: color-mix(in srgb, var(--c) 34%, #0c0e30);
+  --cs2: color-mix(in srgb, var(--c) 46%, #0c0e30);
+}
+.on .vt-band {
+  --cs0: color-mix(in srgb, var(--c) 70%, #0c0e30);
+  --cs1: var(--c);
+  --cs2: color-mix(in srgb, var(--c) 60%, #ffffff);
+}
+.vt-gear {
+  --cs0: #1b1e50;
+  --cs1: #5a61a4;
+  --cs2: #9ba2da;
+  --ct: #3a4088;
 }
 .vt-knurl {
   --t: #4a51a0;
@@ -286,14 +377,20 @@
   transform-style: preserve-3d;
   pointer-events: none;
 }
+.vr-clip {
+  --t: #7a80c4;
+  --sd: #23265e;
+  --sl: #4a4596;
+}
 .vr-foot {
-  --cs0: #0e1038;
-  --cs1: #2b3078;
-  --cs2: #4b52a6;
-  --ct: #171a50;
+  --cs0: #0c0e34;
+  --cs1: #23276a;
+  --cs2: #3b4190;
+  --ct: #14174a;
 }
 .vr-foot .cyl-top {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, #22266a);
+  box-shadow: inset 0 0 0 2px #2d3280;
+  transition: box-shadow 0.3s;
 }
 .vr.on .vr-foot .cyl-top {
   box-shadow:
@@ -301,32 +398,72 @@
     0 0 16px 3px var(--c);
 }
 .vr-plate {
-  --cs0: #14163f;
-  --cs1: #3a4090;
-  --cs2: #6a72c4;
-  --ct: #2c3180;
+  --cs0: #101238;
+  --cs1: #2a2f76;
+  --cs2: #474d9e;
+  --ct: #1f2464;
+}
+.vr-plate .cyl-top {
+  box-shadow: inset 0 0 0 1.5px #343a8a;
+}
+/* unlit, a robot has the colours of its column; its own come with its lamp */
+.vr-bot .mk-hull,
+.vr-bot .mr-tail {
+  --t: #333a86;
+  --sd: #131644;
+  --sl: #44308e;
+}
+.vr-bot .mk-trim {
+  --t: #282d70;
+  --sd: #0f1238;
+  --sl: #36277a;
+}
+.vr-bot .mk-dark {
+  --t: #15183f;
+  --sd: #0a0c28;
+  --sl: #1b1746;
 }
 .vr-eye {
+  --t: #0b0d2e;
+  --sd: #080a24;
+  --sl: #0e1034;
+}
+.vr.on .vr-eye {
   --t: #e6fdff;
   --sd: #7ff3ff;
   --sl: #ffffff;
 }
-.vr-bot.web .mk-hull {
+.vr.on .vr-bot .mk-hull {
+  --t: #aab0ee;
+  --sd: #5c62bc;
+  --sl: #d4d7ff;
+}
+.vr.on .vr-bot .mr-tail {
+  --t: #f4f5ff;
+  --sd: #b8bce8;
+  --sl: #ffffff;
+}
+.vr.on .vr-bot .mk-trim {
+  --t: #ff6fd8;
+  --sd: #a83c8e;
+  --sl: #ffa3e8;
+}
+.vr.on .vr-bot.web .mk-hull {
   --t: #8fc4ff;
   --sd: #2f63b4;
   --sl: #b8dbff;
 }
-.vr-bot.web .mk-trim {
+.vr.on .vr-bot.web .mk-trim {
   --t: #ffffff;
   --sd: #a9c4ea;
   --sl: #ffffff;
 }
-.vr-bot.ai .mk-hull {
+.vr.on .vr-bot.ai .mk-hull {
   --t: #ff9ae2;
   --sd: #a43a8c;
   --sl: #ffc2ee;
 }
-.vr-bot.ai .mk-trim {
+.vr.on .vr-bot.ai .mk-trim {
   --t: #fff0fb;
   --sd: #d8a4cc;
   --sl: #ffffff;

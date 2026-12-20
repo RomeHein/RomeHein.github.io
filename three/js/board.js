@@ -483,11 +483,14 @@ export function secretFound(id) {
   secretsShow();
 }
 const secretsLeft = () => Object.values(SECRETS).filter(v => !v).length;
-/* ?safe in the address: as if the four games were won, to try the last face */
-export async function secretsAll() {
-  Object.keys(SECRETS).forEach(secretFound);
-  while (!TERM.on) await new Promise(r => setTimeout(r, 200));
-  secretsShow();
+/* ?safe in the address: as if the four games were won, one after the other, to try the last face */
+export async function secretsAll(gap) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  while (!TERM.on) await wait(200);
+  for (const id in SECRETS) {
+    secretFound(id);
+    await wait(gap);
+  }
 }
 function secretsShow() {
   const n = Object.values(SECRETS).filter(Boolean).length,

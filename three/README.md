@@ -55,9 +55,11 @@ the face is out of sight again (`js/orientation.js`). So nothing appears or disa
 ### The safe
 
 The cube's last face (`js/faces/vault.js`) opens when "HAL" is typed on the board's screen, once the four hidden games are
-won (`secretFound()`, `js/board.js`). Each game won puts its rabbit on a column around the cube (`js/faces/rabbits.js`).
-The web and AI games do not exist yet: their rabbits are stand-ins, the maker's in other colours. To try the safe
-before then, add `?safe` to the address: it counts the four games as won and goes straight there.
+won (`secretFound()`, `js/board.js`). Four of the columns around the cube have a seat soldered to their traces
+(`js/background.js`): when a game is won and its blackout is over, its rabbit pops out there (`js/faces/rabbits.js`). It
+stands unlit until the safe's face is up. Each knob of the safe turns a rabbit and, through a shaft, a disc of the lock:
+`settle()` moves them all from one number, the rabbit's heading. The web and AI games do not exist yet: their rabbits are stand-ins, the maker's in other colours. To try the safe
+before then, add `?safe` to the address: it counts the four games as won, one after the other, then goes there.
 
 ### Writing for it
 
