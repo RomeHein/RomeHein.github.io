@@ -196,7 +196,7 @@ function scramble() {
   setTimeout(scramble, 12000 + Math.random() * 14000);
 }
 
-/* the social buttons, and their real links: over the canvas, for the keyboard and screen readers */
+/* the social buttons, and over their tops the real links: for the keyboard, screen readers, right clicks… */
 const LINKS = [];
 export function placeLinks() {
   const c = view.canvas.getBoundingClientRect();
@@ -223,12 +223,17 @@ export function buildTower() {
       y = 276;
     const zb = buttonBase(top, x - 38, y - 38, 76);
     const k = cyl(top, x, y, 58, 22, "soc", zb);
-    // released over the button: the link opens
-    pushButton([k.r], k, 5, () => (l.url.startsWith("http") ? open(l.url, "_blank", "noopener") : (location.href = l.url)));
-    k.r.setAttribute("title", l.label);
-    k.t.innerHTML = ICONS[l.id];
     const a = document.createElement("a");
-    Object.assign(a, { href: l.url, target: "_blank", rel: "noopener", textContent: l.label });
+    Object.assign(a, { href: l.url, target: "_blank", rel: "noopener", textContent: l.label, draggable: false });
+    let off = false; // the pointer slid off before it was released: no click
+    a.addEventListener("pointerup", e => (off = document.elementFromPoint(e.clientX, e.clientY) !== a));
+    a.addEventListener("click", e => {
+      if (off) e.preventDefault();
+      off = false;
+    });
+    // (the button's side is not under the link)
+    pushButton([k.r], k, 5, e => e.native.target !== a && a.click());
+    k.t.innerHTML = ICONS[l.id];
     document.querySelector("#towerLinks").appendChild(a);
     LINKS.push({ top: k.t, a });
   });

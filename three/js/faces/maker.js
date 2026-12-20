@@ -84,9 +84,9 @@ const MK_SECS = [
   { id: "NOSE", h: 32, pcb: "TELEMETRY" },
 ];
 /* fn(0 → 1, eased) over `dur` ms, dropped when the factory is torn down (generation changes) */
-export const mkAnim = (gen, dur, fn, ease = eio) => during(() => gen === MK.gen, dur, fn, ease);
+const mkAnim = (gen, dur, fn, ease = eio) => during(() => gen === MK.gen, dur, fn, ease);
 export const mkOK = gen => gen === MK.gen;
-export async function mkUntil(gen, cond) {
+async function mkUntil(gen, cond) {
   while (mkOK(gen) && !cond()) await new Promise(r => setTimeout(r, 60));
   return mkOK(gen);
 }
@@ -1175,7 +1175,6 @@ export function makClose() {
     f0 = { ...MK.fpose },
     C = MK.cr,
     c0 = [C.th, C.r, C.z];
-  const lift0 = MK.lift.style.transform;
   const phase1 = Promise.all([
     ...MK.arms.map(arm => {
       const a0 = arm.ang || [0, 0, 0, 0];

@@ -40,7 +40,7 @@ const EASE = {
   "step-end": t => (t >= 1 ? 1 : 0),
 };
 /* a CSS timing function → a function of 0…1 */
-export function easing(str) {
+function easing(str) {
   if (!str) return EASE.ease;
   if (EASE[str]) return EASE[str];
   const n = (str.match(/-?[\d.]+/g) || []).map(Number);
@@ -365,13 +365,7 @@ function stepRun(p, dt) {
 let queue = [];
 const tweens = new Set();
 /* fn(now) before the next frame is drawn (the scene's requestAnimationFrame) */
-export function onFrame(fn) {
-  queue.push(fn);
-  return fn;
-}
-export function offFrame(fn) {
-  queue = queue.filter(f => f !== fn);
-}
+export const onFrame = fn => void queue.push(fn);
 /* fn(0 → 1, eased) over `dur` ms; resolves at the end. stop() on the promise leaves it where it is */
 export function tween(dur, fn, ease = t => t) {
   let done;
@@ -389,7 +383,6 @@ export function tween(dur, fn, ease = t => t) {
   };
   return p;
 }
-export const wait = d => new Promise(r => setTimeout(r, clock.still ? 0 : d));
 export function tick(now) {
   clock.dt = Math.min(100, now - clock.now);
   clock.now = now;
@@ -434,10 +427,4 @@ export function tick(now) {
     else if (p.anims) busy = true;
     if (!busy) moving.delete(p);
   }
-}
-/* is anything playing on a face that shows? */
-export function busy() {
-  if (tweens.size) return true;
-  for (const p of moving) if (p.stage && p.stage.visible && !p.paused) return true;
-  return false;
 }

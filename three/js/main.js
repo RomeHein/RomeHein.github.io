@@ -191,7 +191,7 @@ async function boot() {
   showSeg("");
   applyQ(HOME);
   setIntro();
-  listen(view.canvas);
+  if (view.renderer) listen(canvas);
   run();
   const initial = topicFromHash(location.hash);
   await intro();

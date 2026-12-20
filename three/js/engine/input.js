@@ -4,7 +4,7 @@
    made of); the nearest one gets the event, then its ancestors, as
    elements would.
    ===================================================================== */
-import { FLAT, BOX, CYL, hot } from "./part.js";
+import { FLAT, BOX, hot } from "./part.js";
 import { apply, invert, mul } from "./mat.js";
 import { view } from "./view.js";
 import { radii } from "./css.js";
@@ -15,7 +15,7 @@ export function toWorld(clientX, clientY) {
   return [(clientX - r.left - view.tx) / view.s, (clientY - r.top - view.ty) / view.s];
 }
 /* …and back */
-export function toClient(X, Y) {
+function toClient(X, Y) {
   const r = view.canvas.getBoundingClientRect();
   return [r.left + view.tx + X * view.s, r.top + view.ty + Y * view.s];
 }
@@ -41,14 +41,16 @@ function rayIn(m, X, Y) {
     e = apply(i, X, Y, -4000);
   return [o, [e[0] - o[0], e[1] - o[1], e[2] - o[2]]];
 }
-/* where it enters a part, 0…1 along it, or null: a surface, a box or a cylinder, in the part's own frame */
+/* where it enters a part, 0…1 along it, or null: a surface, a box or a cylinder, in the part's own frame. Next to a
+   surface that listens (`out`), there may be something that sticks out of it: a ::before that makes it easier to press */
 function hit(p, [o, d]) {
   if (p.kind === FLAT) {
     if (Math.abs(d[2]) < 1e-9) return null;
     const t = -o[2] / d[2],
       x = o[0] + t * d[0],
       y = o[1] + t * d[1];
-    if (x < 0 || y < 0 || x > p.w || y > p.h || (p.cs.backfaceVisibility === "hidden" && d[2] > 0)) return null;
+    if (p.cs.backfaceVisibility === "hidden" && d[2] > 0) return null;
+    if (x < 0 || y < 0 || x > p.w || y > p.h) return hot.has(p) && !p.clips ? { t, x, y, out: true } : null;
     const r = p.cs.borderRadius && radii(p.cs.borderRadius, p.w, p.h);
     if (r && r[0][0] >= p.w / 2 - 0.01 && Math.hypot((x / p.w) * 2 - 1, (y / p.h) * 2 - 1) > 1) return null;
     return { t, x, y };
@@ -108,6 +110,19 @@ export function pick(clientX, clientY) {
   const [X, Y] = toWorld(clientX, clientY),
     done = new Set();
   let best = null;
+  const walk = p => {
+    if (!p.cs || p.gone || p.alpha < 0.02) return;
+    if (p.world && p.layer && heeds(p) && (p.kind !== FLAT || p.w)) {
+      const r = rayIn(mul(p.stage.rig.at, p.world), X, Y),
+        h = hit(p, r);
+      // (on the same plane: the one painted last)
+      if (h && (!best || h.t < best.t - 1e-7 || (Math.abs(h.t - best.t) <= 1e-7 && (best.layer.contains(p) || (p.flat && best.layer.flat && p.rank > best.layer.rank))))) {
+        const in_ = p.kind === FLAT && within(p, h.x, h.y);
+        if (in_ || !h.out) best = { ...h, part: p, layer: p, ...in_ };
+      }
+    }
+    for (const k of p.all()) if (k.layer) walk(k);
+  };
   for (const top of hot) {
     const s = top.stage;
     if (!s || !s.visible || !s.group || top.gone || !top.cs) continue;
@@ -115,40 +130,17 @@ export function pick(clientX, clientY) {
     while (up.parent && up.parent.stage === s && hot.has(up.parent)) up = up.parent;
     if (done.has(up)) continue;
     done.add(up);
-    const base = s.rig.at,
-      walk = p => {
-        if (!p.cs || p.gone || p.alpha < 0.02) return;
-        if (p.world && p.layer && heeds(p) && (p.kind !== FLAT || p.w)) {
-          const r = rayIn(mul(base, p.world), X, Y),
-            h = hit(p, r);
-          // (on the same plane: the one painted last)
-          if (h && (!best || h.t < best.t - 1e-7 || (Math.abs(h.t - best.t) <= 1e-7 && (best.layer.contains(p) || (p.flat && best.layer.flat && p.rank > best.layer.rank))))) {
-            best = { ...h, part: p, layer: p };
-            const in_ = p.kind === FLAT && within(p, h.x, h.y);
-            if (in_) Object.assign(best, in_, { t: h.t });
-          }
-        }
-        for (const k of p.kids) if (k.layer) walk(k);
-      };
     // a painted part that listens: its layer finds it
     let l = up;
     while (l && !l.layer) l = l.parent;
     if (l) walk(l);
   }
-  // only what somebody listens to
-  if (best) {
-    let p = best.part;
-    while (p && !hot.has(p)) p = p.parent;
-    if (!p) return null;
-  }
-  return best;
-}
-/* where a point of the window falls on a part's plane, in its own pixels */
-export function onPlane(p, clientX, clientY) {
-  const [X, Y] = toWorld(clientX, clientY),
-    [o, d] = rayIn(mul(p.stage.rig.at, p.world), X, Y),
-    t = -o[2] / d[2];
-  return [o[0] + t * d[0], o[1] + t * d[1]];
+  if (!best) return null;
+  // what covers it takes its place, even if nobody listens to that (an app, over the phone's icons)
+  walk(best.part.stage.root);
+  let p = best.part;
+  while (p && !hot.has(p)) p = p.parent;
+  return p && best;
 }
 
 /* ---------------- events ---------------- */
@@ -177,7 +169,6 @@ const event = (type, e, at) => ({
 });
 const holders = new Map(); // pointer → the part that took it (setPointerCapture)
 export const capture = (p, id) => holders.set(id, p);
-export const release = id => holders.delete(id);
 let over = [], // the parts under the pointer, from the inside out
   moved = null;
 function hover(at) {
@@ -210,7 +201,8 @@ function hold(p) {
     pressed.push(p);
   }
 }
-export function listen(canvas) {
+/* `page`: the element that holds the canvas, and the links over it */
+export function listen(page) {
   let down = null;
   const send = (type, e, at = pick(e.clientX, e.clientY)) => {
     const held = holders.get(e.pointerId),
@@ -220,16 +212,16 @@ export function listen(canvas) {
     to.dispatchEvent(x);
     return x;
   };
-  canvas.addEventListener("pointerdown", e => {
+  page.addEventListener("pointerdown", e => {
     const at = pick(e.clientX, e.clientY);
     down = at && at.part;
     hold(down);
     if (e.pointerType === "touch") hover(null);
     const x = send("pointerdown", e, at);
-    // the drag goes on when the pointer leaves the canvas
-    if (at && x) canvas.setPointerCapture(e.pointerId);
+    // the drag goes on when the pointer leaves the canvas (a link needs its own click)
+    if (at && x && !e.target.closest("a")) page.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener("pointermove", e => {
+  page.addEventListener("pointermove", e => {
     // once per frame is enough
     if (moved) return void (moved = e);
     moved = e;
@@ -241,7 +233,7 @@ export function listen(canvas) {
       send("pointermove", m, at);
     });
   });
-  canvas.addEventListener("pointerup", e => {
+  page.addEventListener("pointerup", e => {
     const at = pick(e.clientX, e.clientY);
     send("pointerup", e, at);
     holders.delete(e.pointerId);
@@ -253,15 +245,19 @@ export function listen(canvas) {
     if (p && down && e.button === 0) p.dispatchEvent(event("click", e, at));
     down = null;
   });
-  canvas.addEventListener("pointercancel", e => {
+  const cancel = e => {
     send("pointercancel", e);
     holders.delete(e.pointerId);
     hold(null);
     down = null;
+  };
+  page.addEventListener("pointercancel", cancel);
+  page.addEventListener("pointerleave", e => {
+    hover(null);
+    if (down) cancel(e);
   });
-  canvas.addEventListener("pointerleave", () => hover(null));
   // a finger scrolls the page, except on what follows it (touch-action: none)
-  canvas.addEventListener(
+  page.addEventListener(
     "touchstart",
     e => {
       const at = pick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
@@ -269,7 +265,7 @@ export function listen(canvas) {
     },
     { passive: false },
   );
-  canvas.addEventListener(
+  page.addEventListener(
     "wheel",
     e => {
       const x = send("wheel", e);
@@ -278,4 +274,3 @@ export function listen(canvas) {
     { passive: false },
   );
 }
-export { CYL };

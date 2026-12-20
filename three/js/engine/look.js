@@ -6,7 +6,7 @@
    A surface of one plain colour needs no texture at all.
    ===================================================================== */
 import { cascade, sub } from "./style.js";
-import { background, border, bleedOf, clipTo, css, len, outline, picture, PICTURE, radii, rgba, shadows, split, text as word, boxShadows, canvas } from "./css.js";
+import { background, border, bleedOf, clipTo, css, len, outline, picture, PICTURE, radii, rgba, split, text as word, boxShadows, canvas } from "./css.js";
 import { transform } from "./mat.js";
 import { fontOf } from "./layout.js";
 import { LOOK } from "./part.js";
@@ -311,4 +311,3 @@ export function bodyOf(p) {
     },
   };
 }
-export { shadows };

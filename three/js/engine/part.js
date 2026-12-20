@@ -13,7 +13,7 @@ export const FLAT = 0,
   BOX = 1,
   CYL = 2,
   TRACK = 3; // a path of a drawing that carries light (trails.js)
-export const LIVE = new Set(["pulse", "fx-pulse", "flow", "live"]); // their names
+const LIVE = new Set(["pulse", "fx-pulse", "flow", "live"]); // their names
 /* what changed on a part since the last frame */
 export const STYLE = 1, // its rules, its own style or what it inherits
   MOVED = 2, // where it is
@@ -457,7 +457,7 @@ export const SIDES = ["front", "back", "left", "right"];
 export const hot = new Set(); // the parts that listen to something
 
 /* ---------------- making parts ---------------- */
-export function textPart(str) {
+function textPart(str) {
   const p = new Part("#text");
   p.text = str;
   return p;
@@ -480,7 +480,7 @@ function fromNode(n) {
   return p;
 }
 /* a surface with a canvas on it: draw on it as usual, then touch() */
-export function canvasPart(cls = "") {
+function canvasPart(cls = "") {
   const p = new Part("canvas", cls);
   p.canvas = document.createElement("canvas");
   p.getContext = (t, o) => p.canvas.getContext(t, o);

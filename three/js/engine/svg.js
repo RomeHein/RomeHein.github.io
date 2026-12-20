@@ -34,7 +34,7 @@ function styleOf(n, up, vars) {
 const num = (n, k, d = 0) => (n.attrs && n.attrs[k] != null ? parseFloat(n.attrs[k]) : d);
 const NAN = /-?[\d.]+(?:e-?\d+)?/g;
 /* a shape's outline */
-export function pathOf(n) {
+function pathOf(n) {
   const p = new Path2D();
   switch (n.tag) {
     case "path":
@@ -98,7 +98,7 @@ function boundsOf(n) {
   return [x, y, Math.max(...X) - x, Math.max(...Y) - y];
 }
 /* SVG's own transform syntax: translate(x y) rotate(a cx cy) scale(s) skewX(a) matrix(…) */
-export function svgTransform(str) {
+function svgTransform(str) {
   let m = new DOMMatrix();
   for (const [, f, a] of str.matchAll(/(\w+)\(([^)]*)\)/g)) {
     const v = (a.match(NAN) || []).map(Number);
@@ -119,7 +119,7 @@ const byId = (root, id) => {
   return null;
 };
 /* a colour, or a gradient from the drawing's <defs> (or another drawing's: the background cubes share theirs) */
-export const DEFS = { roots: [] };
+const DEFS = { roots: [] };
 function paintOf(ctx, v, n, s, root) {
   if (!v || v === "none" || v === "transparent") return null;
   if (v === "currentColor" || v === "currentcolor") v = s.color || "#fff";
@@ -245,7 +245,7 @@ const originOf = (s, n) => {
   return [at(x, b[0], b[2]), at(y, b[1], b[3])];
 };
 /* the glow around something: its shadows, drawn first and alone */
-export function shine(ctx, glow, k, ink) {
+function shine(ctx, glow, k, ink) {
   if (!glow || !glow.length) return;
   const m = ctx.getTransform(),
     far = 30000;

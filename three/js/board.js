@@ -51,7 +51,7 @@ PCB.faces.front.forEach((n, i) => {
   }
 });
 PCB.aiParts.cer.push([528, 266, 542, 266], [528, 322, 542, 322], [528, 350, 542, 350]);
-export const WAVE = []; // every copper path, oriented from the chip outward
+const WAVE = []; // every copper path, oriented from the chip outward
 export const pathD = p => "M" + p.map(q => q.join(" ")).join("L");
 /* traces that start / end on a via stop on its ring (r = 5.5), not at its centre */
 export function trimVia(p, vs, ve, r = 5.5) {
@@ -176,7 +176,7 @@ export function wave(color, faces = null) {
 }
 
 /* shrink text until it fits its box; wrap to two lines as a last resort */
-export function fitText(el, max, min = 7) {
+function fitText(el, max, min = 7) {
   let s = max,
     wrap = false;
   const over = () => {
@@ -233,7 +233,7 @@ export function fitAll() {
 }
 /* press a knob: its cap comes down `depth` px and springs back.
    Cap position: 0 = up, depth = pressed (the foot stays on the plate: nothing sinks into the base) */
-export function knobSet(k, dd) {
+function knobSet(k, dd) {
   if (!k || !k.h) return;
   const from = k.up ?? k.h,
     to = k.h - dd;
@@ -320,7 +320,7 @@ let displayEl,
   dispCode,
   dispRot,
   sleds = [];
-export { displayEl, sleds };
+export { displayEl };
 export function buildScreen() {
   // rectangular display where the grey panel was in the original, three status LEDs on its front side
   const s = box(board, 44, 344, 140, 196, 16, "scr");
@@ -347,7 +347,7 @@ export function blinkScreenLeds(color) {
   }, 1200);
 }
 
-export const leds = {};
+const leds = {};
 export function buildParts() {
   // the core chip, where the original read "SOFTWARE ENGINEER V1X"
   const chip = chamferBox(board, 224, 224, 112, 112, 14, 12, "chip");
@@ -379,7 +379,7 @@ export function buildParts() {
     leds[k] = { el: led(board, x, y, c), g };
   });
 }
-export let chipEl;
+let chipEl;
 export let CHIPBOX = null;
 export function chipFlash(color) {
   chipEl.style.setProperty("--flash", color);
@@ -429,9 +429,9 @@ export async function typeScreen(title, code, lines) {
 /* Once booted, the screen takes what the visitor types on the prompt line (letters and the like: the keys the
    topics and the games use are left to them). Enter runs it; one word, "HAL", turns the cube over to its last
    face, underneath, even without Enter. The secrets line counts the hidden games solved. */
-export const SECRETS = { mobile: false, maker: false, web: false, ai: false }, // a hidden game on each topic's face
-  TERM = { on: false, buf: "", say: 0, auto: 0 },
-  TERM_COLS = 26; // what fits after the prompt
+export const TERM = { on: false, buf: "", say: 0, auto: 0 };
+const TERM_COLS = 26, // what fits after the prompt
+  SECRETS = { mobile: false, maker: false, web: false, ai: false }; // a hidden game on each topic's face
 const dotted = (label, value) => `${label} ${".".repeat(Math.max(1, 18 - label.length - value.length))} ${value}`,
   termRow = start => [...dispLines.children].find(r => r.textContent.startsWith(start));
 function termCursor() {

@@ -94,7 +94,7 @@ const depth = p => {
   return d;
 };
 /* a part's style, right now (for the code that reads a size back) */
-export function settle(p) {
+function settle(p) {
   let top = null;
   for (let q = p; q; q = q.parent) if (q.todo & STYLE) top = q;
   if (top) restyle(top);
@@ -280,7 +280,7 @@ export const fontOf = s => {
   return `${s.fontStyle === "italic" ? "italic " : ""}${s.fontWeight || 400} ${s.fontSize}px ${FONTS[fam] || fam}`;
 };
 /* ascent and descent of a font */
-export function metric(f) {
+function metric(f) {
   let m = metrics.get(f);
   if (m) return m;
   pen = pen || canvas(1, 1).getContext("2d");
@@ -768,4 +768,3 @@ quick.scroll = (p, v) => {
 quick.settle = settle;
 quick.length = p => polyline(p.attrs.d).len;
 quick.pointAt = (p, s) => pointAt(p.attrs.d, s);
-export { ROOT };

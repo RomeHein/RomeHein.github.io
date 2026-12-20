@@ -121,7 +121,7 @@ function frame(now) {
   last = now;
   step(now);
 }
-export function step(now) {
+function step(now) {
   tick(now);
   for (const fn of view.before) fn(now);
   if (!view.renderer) return;

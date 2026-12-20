@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Scripts that check the three.js build; the site itself needs none of this",
+  "devDependencies": {
+    "acorn": "^8.17.0",
+    "eslint-scope": "^8.4.0",
+    "playwright": "^1.65.0"
+  }
+}

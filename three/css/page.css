@@ -50,13 +50,16 @@ a {
   display: block;
   touch-action: manipulation;
 }
-/* the tower's links, each over its button of the scene (which the pointer uses): only their focus ring shows */
+/* the tower's links, each over its button of the scene once the intro is over: only their focus ring shows */
 .tower-links a {
   position: absolute;
+  width: 0;
+  height: 0;
   overflow: hidden;
   border-radius: 50%;
   color: transparent;
-  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 /* the lights go out when a hidden game is solved (js/blackout.js) */
 .bo-dark {

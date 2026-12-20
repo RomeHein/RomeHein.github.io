@@ -108,17 +108,12 @@ export function rgba(str) {
 export const css = ([r, g, b, a = 1]) =>
   `rgba(${+(r * 255).toFixed(2)},${+(g * 255).toFixed(2)},${+(b * 255).toFixed(2)},${+a.toFixed(4)})`;
 /* color-mix(in srgb, a p, b) */
-export function mix(a, b, p) {
+function mix(a, b, p) {
   const A = rgba(a),
     B = rgba(b),
     al = A[3] * p + B[3] * (1 - p);
   return css([...[0, 1, 2].map(i => (al ? (A[i] * A[3] * p + B[i] * B[3] * (1 - p)) / al : 0)), al]);
 }
-/* the same colour, see-through */
-export const fade = (c, a) => {
-  const v = rgba(c);
-  return css([v[0], v[1], v[2], v[3] * a]);
-};
 
 /* ---------------- gradients ---------------- */
 /* colour stops: "red 0 40%" is two; positions in units of `unit(v)`; missing ones spread evenly */
@@ -179,7 +174,7 @@ function pour(g, st, a, b) {
 }
 const TO = { top: 0, right: 90, bottom: 180, left: 270 };
 /* a CSS gradient over a w × h box at the origin → what fills it on this canvas */
-export function gradient(ctx, str, w, h, k = 1) {
+function gradient(ctx, str, w, h, k = 1) {
   const m = /^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/s.exec(str.trim()),
     args = split(m[3]),
     again = !!m[1];

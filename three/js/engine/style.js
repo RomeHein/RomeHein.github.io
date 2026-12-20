@@ -158,7 +158,7 @@ let order = 0,
   positional = new Set(); // keys whose rules look at a part's place among its siblings: not memoized
 const intern = new Map();
 /* a number for a part's own names, to key the memo with */
-export function nameId(n) {
+function nameId(n) {
   if (n.nid !== undefined) return n.nid;
   const k = `${n.tag}#${n.id}.${[...n.names].sort().join(".")}`;
   let id = intern.get(k);

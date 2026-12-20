@@ -135,7 +135,7 @@ function renderProjPanel(id) {
   });
   swap();
 }
-export function renderExpPanel(id) {
+function renderExpPanel(id) {
   const e = EXPERIENCES[id],
     ti = TOPICS.findIndex(t => t.work.some(w => w.exp === id)),
     t = TOPICS[ti];

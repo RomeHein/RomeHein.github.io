@@ -1,31 +1,85 @@
-# three.js build (test)
+# The site, drawn with three.js
 
-The same scene as the DOM site, drawn by the GPU with three.js: one canvas, no CSS 3D. Open `three/index.html`
-through any static server from the repo root, e.g. `python3 -m http.server 8765` then
-http://127.0.0.1:8765/three/. Keys 1–4, ← →, Esc, and clicks on the board's modules work as on the site.
+The same site as the one at the root of this repository, with everything it does: the intro, the four faces and
+their machines, the phone and its apps, the two games, the terminal, the side panel, phones and tablets. The scene
+is drawn by the GPU on one canvas instead of thousands of elements in CSS 3D, which costs the visitor's computer about
+ten times less.
 
-## How it is built
+To see both, from the root of the repository:
 
-- `tools/extract.mjs` reads the DOM site once, in headless Chrome, and writes `data/`:
-  - the cube's boxes and cylinders as data (matrix, size, colours): the GPU builds them as real geometry;
-  - every other surface of the cube (faces, labels, screens, decorations) baked into texture atlases by the
-    `js/gl` capture;
-  - the paths the wave pulses run along;
-  - the tower and the background cubes as images (they never move), plus the 14-segment display's segments and
-    the nixie tubes' places.
-- `js/cube.js` draws the cube: instanced boxes and cylinders lit with the CSS's own formulas, the baked
-  surfaces (opaque pixels first, then the see-through ones back to front), the wave.
-- `js/backdrop.js` draws the background, the background cubes with their pulses, and the tower with its
-  flickering nixie tubes and scrolling display.
-- `js/nav.js` rolls the cube (same quaternions, durations and easing as the site) and picks clicked parts.
-- `js/main.js` boots it all. Frames are drawn at the display's rate while the cube rolls or a wave runs,
-  at 60 fps for the slow ambient motion. `?fps=N` changes that rate, `?bloom=1` adds a full-screen glow pass.
+```bash
+python3 -m http.server 8765
+```
 
-Run the extractor again after changing the DOM site (serve the repo root first):
-`node three/tools/extract.mjs` (needs `playwright` and Chrome).
+The published site is at http://127.0.0.1:8765/, this one at http://127.0.0.1:8765/three/. There is no build step.
 
-## Not ported yet
+## What is where
 
-The AI brain, the AI lab machines, the factory and workstation animations, the phone's screens, the mini-games,
-the intro, the side panel, the screen LEDs and chip flash, the mobile layout. Camera-facing cards (LED caps…)
-keep the angle they had at home.
+| | |
+| --- | --- |
+| `index.html`, `css/page.css`, `css/panel.css` | the page and the side panel: ordinary HTML and CSS |
+| `js/*.js`, `js/faces/*.js` | the scene, in the same files and mostly the same code as the root's `js/` |
+| `css/parts/*.css` | the look of everything in the scene, mostly the root's `css/` |
+| `js/engine/` | what draws it: see below |
+| `vendor/` | three.js r187, as published (`three.module.min.js` and `three.core.min.js`, renamed) |
+| `tools/` | scripts that check all this: see below |
+| `../js/content.js`, `../js/pcb-data.js`, `../img/` | texts, copper routes and pictures: shared with the root's site |
+
+## How it works
+
+The scene is built as before, with `div()`, `box()` and `cyl()`, classes and CSS. What they make are no longer
+elements but **parts** (`engine/part.js`): light objects with the few things the scene's code uses (`classList`,
+`style`, `innerHTML`, `querySelector`, `addEventListener`…). At each frame, the engine looks at what changed:
+
+1. `style.js` reads `css/parts/*.css` and finds the rules each part matches; `layout.js` works out its size and
+   place, and those of the text and small elements on it.
+2. `look.js` describes what is painted on it. `css.js` and `svg.js` paint it once on a canvas, with the browser's own
+   rules, and `atlas.js` keeps it in a texture. Two parts that look the same share one picture.
+3. `stage.js` keeps one line of numbers per part (where it is, its size, its colours) for the GPU. A face is drawn in a
+   few calls: all its boxes, all its cylinders, all its surfaces.
+4. `shaders.js` lights the boxes and cylinders from their real shape. `trails.js` runs light along the copper.
+   `pen.js` draws what is new at each frame: sparks, lasers, smoke, holograms, the brain.
+5. `motion.js` plays transitions and keyframes, and the code's own moves. `input.js` finds what is under the pointer.
+   `view.js` holds the camera and the loop.
+
+Nothing is worked out for a face that does not show, and nothing is painted twice. Moving a part costs a few numbers;
+changing its text, colours or size costs a small picture.
+
+### Writing for it
+
+- Move things with `transform` and `opacity`: they cost nothing. Avoid animating a size, a colour or a shadow.
+- What changes at every frame belongs to a pen, not to parts.
+- The style reader knows the CSS the scene uses, not all of it: nested selectors, custom properties, `calc()`,
+  `color-mix()`, gradients, shadows, masks, flex and grid, `::before` and `::after`, transitions and keyframes. A colour
+  it does not know shows in magenta.
+- Seven custom properties are its own:
+
+| | |
+| --- | --- |
+| `--dims: 1` | takes the brightness of the face it is on |
+| `--adds: 1` | its light adds up with what is behind |
+| `--faces: 1`, `2` or `3` | turns to the viewer: around its x axis, around the axis out of its plane, or fully |
+| `--pass: n` | drawn after the parts with a lower number |
+| `--flat: 1` | on a cylinder: glass, drawn as its outline |
+| `--k: n` | painted at `n` times the screen's resolution (less than 1 for what is blurred) |
+| `--tile: x y` | a pattern the code scrolls with `background-position`, and what it repeats by |
+
+- After adding a module, add it to the list in `index.html` (`node tools/check.mjs` says so).
+
+## Tools
+
+They need Node 22 or later and, once, `cd three/tools && npm install && npx playwright install webkit firefox`.
+Each one says what it takes at the top of its file; `B=webkit` or `B=firefox` picks another browser than Chrome.
+
+| | |
+| --- | --- |
+| `node compare.mjs key:2 3000 shot:ai` | the same steps on both sites, and pictures side by side |
+| `node replay.mjs` | a whole visit on both: the panel, then each game from start to end; says where they differ |
+| `node speed.mjs` | processor time and frames per second, face by face, for both |
+| `node check.mjs` | undefined or unused names, modules missing from `index.html` |
+
+## Publishing it in place of the root's site
+
+1. Delete `css/`, `index.html`, and everything in `js/` but `content.js` and `pcb-data.js`.
+2. Move `three/index.html`, `three/css`, `three/vendor` and what is in `three/js` to the root.
+3. In `index.html`, `../js/` becomes `js/`; in `js/panel.js`, `"../../"` becomes `"../"`.

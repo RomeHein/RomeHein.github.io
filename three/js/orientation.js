@@ -4,7 +4,7 @@
    shaders get the cube's matrix, the light and the camera in the cube's
    own frame, and a shade and a luminance for every face.
    ===================================================================== */
-import { D2R, ISO, YAW, qAxis, qMat, qSlerp, mv, mtv, rx, ry } from "./math.js";
+import { ISO, YAW, qAxis, qMat, qSlerp, mv, mtv, rx, ry } from "./math.js";
 import { AT, DEPTH, VIEW, cubeLight, cubeRig, faces } from "./scene.js";
 import { build, mul, steps } from "./engine/mat.js";
 import { eio, hurry, reduce, tween, view } from "./core.js";
@@ -94,4 +94,3 @@ export function rollTo(target, dur = 1400) {
     return done;
   });
 }
-export const D = D2R;

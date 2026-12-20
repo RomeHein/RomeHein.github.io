@@ -989,7 +989,7 @@ function alPrompts(t, P) {
   const C = ALP.C,
     TP = ALP_T,
     S = ALP.S,
-    [tx, ty] = ALP.TW,
+    [, ty] = ALP.TW,
     X = ALP.X,
     half = AL_SHEET.h / 2,
     kNow = Math.floor(t / C),

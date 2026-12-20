@@ -12,16 +12,15 @@ import { build, steps } from "./engine/mat.js";
 import { addSheet } from "./engine/style.js";
 import { ISO, D2R } from "./math.js";
 
-/* the rules of every part, in cascade order */
-const SHEETS = ["base", "board", "ai", "mobile", "maker", "software", "scene", "tower"];
-await Promise.all(SHEETS.map(n => fetch(new URL(`../css/parts/${n}.css`, import.meta.url)).then(r => (r.ok ? r.text() : "")))).then(l => l.forEach(addSheet));
+/* the rules of every part, in cascade order (index.html fetches them) */
+(await Promise.all(PART_STYLES)).forEach(addSheet);
 
 /* ---------------- the tree ---------------- */
-export const html = new Part("html"),
-  body = div("", html, null, "body"),
-  world = div("world", body),
-  tower = div("rig tower", div("cam tower-cam", world)),
-  cube = div("rig cube", div("cam cube-cam", world));
+export const html = new Part("html");
+const world = div("world", div("", html, null, "body")),
+  cams = ["tower", "cube"].map(n => div(`cam ${n}-cam`, world)),
+  cube = div("rig cube", cams[1]);
+export const tower = div("rig tower", cams[0]);
 world.setAttribute("id", "world");
 tower.setAttribute("id", "tower");
 cube.setAttribute("id", "cube");
@@ -33,9 +32,9 @@ export const DEPTH = { back: -2400, tower: -1500, glass: -850, cube: 0, words: 1
 export const AT = { tower: [175, 625], cube: [600, 634] };
 const m = str => build(steps(str));
 export const VIEW = `rotateX(${ISO / D2R}deg) rotateY(45deg)`;
-export const towerRig = rig(),
+export const cubeRig = rig();
+const towerRig = rig(),
   glassRig = rig(),
-  cubeRig = rig(),
   backRig = rig(),
   wordsRig = rig(),
   frontRig = rig();
@@ -46,8 +45,8 @@ const lights = fade => ({
   uCam: { value: new THREE.Vector3(-0.57735, -0.57735, 0.57735) },
   uFade: { value: new THREE.Vector2(...fade) },
 });
-export const towerLight = lights(nowhere),
-  cubeLight = lights([0.62, 0.93]);
+const towerLight = lights(nowhere);
+export const cubeLight = lights([0.62, 0.93]);
 /* the tower and what goes with it, `dy` lower (the intro raises it) */
 export function placeTower(dy = 0) {
   towerRig.set12(m(`translate3d(${AT.tower[0]}px, ${AT.tower[1] + dy}px, ${DEPTH.tower}px) ${VIEW}`));
@@ -71,7 +70,7 @@ export const glassStage = at("glass", overlay, lights(nowhere), glassRig, { orde
 
 /* the cube: a stage per face, holding the wall (.cf) and what is built on it */
 const GROUP = { front: "aigroup", left: "mobgroup", back: "makgroup", right: "swgroup" };
-export const FACE_KEYS = ["bottom", "front", "right", "back", "left", "top"];
+const FACE_KEYS = ["bottom", "front", "right", "back", "left", "top"];
 export const faces = {}; // name → { wall, group, stage, d, l: its two shades }
 for (const k of FACE_KEYS) {
   const wrap = div("wrap", cube),
@@ -86,10 +85,7 @@ for (const k of FACE_KEYS) {
 faces.top.wall.setAttribute("id", "board");
 FACE_KEYS.forEach((k, i) => (faces[k].stage = at(k, faces[k].wrap, cubeLight, cubeRig, { order: 3 + i, room: k === "bottom" ? 512 : undefined })));
 export const board = faces.top.wall,
-  aiGroup = faces.front.group,
-  mobGroup = faces.left.group,
-  makGroup = faces.back.group,
-  swGroup = faces.right.group;
+  aiGroup = faces.front.group;
 
 /* lettering that floats over the cube with the holograms (kit.js: caption), in the world's own frame */
 export const words = div("words", world);
@@ -98,5 +94,5 @@ at("words", words, lights(nowhere), wordsRig, { order: 9.47, room: 1024 });
 /* the cubes around: behind everything, and one in front */
 export const bgBack = div("bg-cubes back", world),
   bgFront = div("bg-cubes front", world);
-export const backStage = at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0, room: 1024 }),
-  frontStage = at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 512 });
+at("back", bgBack, lights([0.55, 0.92]), backRig, { order: 0, room: 1024 });
+at("front", bgFront, lights(nowhere), frontRig, { order: 20, room: 512 });

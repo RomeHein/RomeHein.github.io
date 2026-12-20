@@ -21,6 +21,13 @@
     <script defer src="../js/content.js"></script>
     <script defer src="../js/pcb-data.js"></script>
 
+    <!-- the styles of the scene's parts, for js/scene.js: they come while the modules do -->
+    <script>
+      const PART_STYLES = ["base", "board", "ai", "mobile", "maker", "software", "scene", "tower"].map(n =>
+        fetch(`css/parts/${n}.css`).then(r => (r.ok ? r.text() : "")),
+      );
+    </script>
+
     <!-- the scene: ES modules, no build step; js/main.js boots it -->
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.js" } }

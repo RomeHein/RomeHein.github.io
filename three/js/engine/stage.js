@@ -690,4 +690,3 @@ export function flush(renderer, spare = 0) {
   }
   return drew;
 }
-export { Part };

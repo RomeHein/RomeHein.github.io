@@ -30,19 +30,19 @@ export const apply = (m, x, y, z = 0) => [
   m[1] * x + m[4] * y + m[7] * z + m[10],
   m[2] * x + m[5] * y + m[8] * z + m[11],
 ];
-export const move = (x, y, z = 0) => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, y, z];
-export const scale = (x, y = x, z = 1) => [x, 0, 0, 0, y, 0, 0, 0, z, 0, 0, 0];
-export const rotX = a => {
+const move = (x, y, z = 0) => [1, 0, 0, 0, 1, 0, 0, 0, 1, x, y, z];
+const scale = (x, y = x, z = 1) => [x, 0, 0, 0, y, 0, 0, 0, z, 0, 0, 0];
+const rotX = a => {
   const c = Math.cos(a * D),
     s = Math.sin(a * D);
   return [1, 0, 0, 0, c, s, 0, -s, c, 0, 0, 0];
 };
-export const rotY = a => {
+const rotY = a => {
   const c = Math.cos(a * D),
     s = Math.sin(a * D);
   return [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0];
 };
-export const rotZ = a => {
+const rotZ = a => {
   const c = Math.cos(a * D),
     s = Math.sin(a * D);
   return [c, s, 0, -s, c, 0, 0, 0, 1, 0, 0, 0];

@@ -62,7 +62,7 @@ export function buttonBase(parent, x, y, s) {
 }
 
 /* ---- component models ---- */
-export function part(parent, x, y, rot = 0) {
+function part(parent, x, y, rot = 0) {
   const w = div("part", parent, { left: x, top: y, transform: rot ? `rotate(${rot}deg)` : "" });
   if (rot) w.style.setProperty("--R", rot + "deg"); // parts sit on the board (frame 0°)
   return w;
