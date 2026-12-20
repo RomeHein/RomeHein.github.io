@@ -125,7 +125,7 @@ export function pick(clientX, clientY) {
   };
   for (const top of hot) {
     const s = top.stage;
-    if (!s || !s.visible || !s.group || top.gone || !top.cs) continue;
+    if (!s || !s.visible || s.away || !s.group || top.gone || !top.cs) continue;
     let up = top;
     while (up.parent && up.parent.stage === s && hot.has(up.parent)) up = up.parent;
     if (done.has(up)) continue;

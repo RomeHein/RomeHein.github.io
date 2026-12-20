@@ -1,5 +1,5 @@
 /* =====================================================================
-   MAKER FACE — a rocket factory that deploys out of the cube. The 3D printer
+   MAKER FACE — a rocket factory that comes out of the cube. The 3D printer
    prints the rocket section by section; the PCB fab etches, populates and
    solders a board for each one. Two arms put them on belts that meet at the
    assembly machine, which fits the board inside its section; a tower crane
@@ -11,7 +11,7 @@
 import { box, cyl, div, eio, eout, px, reduce, tween, view } from "../core.js";
 import { ISO, YAW, mv, qMat, rx, ry } from "../math.js";
 import { faces } from "../scene.js";
-import { Q, ROLL, seen } from "../orientation.js";
+import { Q, ROLL, glance, seen, whenGone } from "../orientation.js";
 import { eCap, smdC, smdR } from "../parts.js";
 import { Pen } from "../engine/pen.js";
 import { Caption, SW_MONO, during, mkG, mkWait, swFit } from "./kit.js";
@@ -32,12 +32,15 @@ import {
   mrPlace,
   mrRepick,
   mrReset,
+  mrStop,
   mrSay,
   mrTick,
 } from "./maker-rabbit.js";
 
 export const MK = {
-  open: false,
+  open: false, // the factory stands (from before the cube turns to it)…
+  ready: false, // …and works: the visitor can play
+  left: false, // the visitor has left, it is still in view
   gen: 0,
   arms: [],
   belts: [],
@@ -251,7 +254,7 @@ export function buildMaker() {
   // ---- the game's pieces (always on the face): the control desk, the pad's generator, the fences
   mrBuild(st);
 
-  // ---- tower crane: mast, slewing jib with trolley, cable and a magnet hook (the jib folds down to retract)
+  // ---- tower crane: mast, slewing jib with trolley, cable and a magnet hook (put away, the jib is folded along the mast)
   const J = MKL.jib,
     cr = mkG(st, cx0, cy0, "translateZ(-176px)");
   MK.crG = cr;
@@ -535,7 +538,7 @@ function mkSetPose(q) {
   if (p) mkPlace(p, MKL.printer[0], MKL.printer[1] + q.y, 16, p.sz);
 }
 async function mkPrint(gen, part, st, dur = 5400) {
-  // glide from the parked / deployed pose to the start of the first layer (no jump)
+  // glide from the parked pose to the start of the first layer (no jump)
   const from = MK.pose || { z: 110, x: 0, y: 0 },
     start = { z: 35, x: 0, y: 10 };
   await mkAnim(gen, 700, t =>
@@ -1047,79 +1050,49 @@ async function mkLaunch(gen, r) {
   await mkWait(gen, 500);
 }
 
-/* ---------------- deploy / retract ---------------- */
-export async function makOpen() {
+/* ---------------- in place, at work, put away ---------------- */
+/* every machine out of its hatch and ready, or back in the cube, the hatches closed: all at once, behind the cube */
+function mkStand(up) {
+  const down = up ? 0 : 1;
+  Object.values(MK.hatch).forEach(ds => mkDoors(ds, up));
+  mkDoors(MK.asmDoors, false);
+  MK.lift.style.transform = `translateZ(${MKL.asmH - 40}px)`;
+  MK.pr.style.transform = `translateZ(${-170 * down}px)`;
+  MK.fab.style.transform = `translateZ(${-80 * down}px)`;
+  MK.asmG.style.transform = `translateZ(${-(MKL.asmH + 8) * down}px)`;
+  MK.crG.style.transform = `translateZ(${-176 * down}px)`;
+  MK.belts.forEach(b => {
+    const k = up ? 1 : 0.01;
+    b.g.style.transform = `translateZ(${-14 * down}px) scale3d(${b.axis === "x" ? k : 1},${b.axis === "y" ? k : 1},1)`;
+  });
+  mkSetPose({ z: 110, x: 0, y: 0 });
+  mkFabPose({ x: 0, y: -14, d: 0 });
+  mkCraneFold(down);
+  mkCraneSet(-0.6, 40, MKL.jib - 20);
+  mkRocketZ(0);
+  MK.arms.forEach(arm => {
+    arm.ar.style.transform = `translateZ(${-160 * down}px)`;
+    if (up) mkArmTo(arm, arm.rest.slice());
+    else mkArmAngles(arm, 0, 0, 0, 0);
+  });
+}
+/* before the cube turns to it: a fresh factory, all of it standing */
+export function makSet() {
   if (MK.open) return;
   MK.open = true;
-  const gen = ++MK.gen;
-  Object.assign(MK, {
-    asm: { part: null, pcb: null, out: null },
-    printed: null,
-    boardOut: null,
-    onBed: null,
-    done: MK.n - 1,
-    stack: [],
-    burn: 0,
-    count: null,
-    launchR: 0,
-    fabTool: null,
-    jobs: [],
-    fabJobs: [],
-    mode: "auto",
-    ready: false, // the MODEL and PRINT buttons take orders once everything is deployed
-  });
+  MK.left = false;
+  MK.gen++;
+  MK.mode = "auto";
+  mkRecycle(true);
   mrReset();
-  MK.belts.forEach(b => {
-    b.busy = false;
-    b.wait = null;
-    b.run(false);
-  });
-  Object.values(MK.shutters).forEach(e => e.classList.remove("open"));
-  const rise = (g, from, dur) =>
-    mkAnim(gen, dur, t => (g.style.transform = `translateZ(${(from * (1 - t)).toFixed(1)}px)`), eout);
-  mkDoors(MK.hatch.printer, true);
-  mkDoors(MK.hatch.fab, true);
-  const printer = rise(MK.pr, -170, 1100),
-    fab = rise(MK.fab, -80, 900);
-  await mkWait(gen, 300);
-  mkDoors(MK.hatch.asm, true);
-  mkDoors(MK.hatch.crane, true);
-  rise(MK.asmG, -MKL.asmH - 8, 900);
-  const crane = rise(MK.crG, -176, 1100).then(() => mkAnim(gen, 700, t => mkCraneFold(1 - t), eout));
-  await mkWait(gen, 300);
-  MK.belts.forEach(b =>
-    mkAnim(
-      gen,
-      800,
-      t =>
-        (b.g.style.transform = `translateZ(${(-14 + 14 * Math.min(1, t * 3)).toFixed(1)}px) scale3d(${b.axis === "x" ? Math.max(0.01, t).toFixed(3) : 1},${b.axis === "y" ? Math.max(0.01, t).toFixed(3) : 1},1)`),
-      eout,
-    ),
-  );
-  await mkWait(gen, 200);
-  await Promise.all(
-    MK.arms.map(arm =>
-      mkAnim(
-        gen,
-        700,
-        t => {
-          arm.ar.style.transform = `translateZ(${(-160 + 160 * t).toFixed(1)}px)`;
-          mkArmAngles(arm, 0, 0, 0, 0);
-        },
-        eout,
-      ),
-    ),
-  );
-  await Promise.all(
-    MK.arms.map(arm => {
-      arm.P = [arm.x, arm.y, 39 + MKL.L1 + MKL.L2];
-      return mkArmMove(gen, arm, arm.rest, 600);
-    }),
-  );
-  await Promise.all([printer, fab, crane]);
-  if (!mkOK(gen)) return;
+  mkStand(true);
+}
+/* as it lands: the hologram boots, the line starts */
+export function makStart() {
+  if (!MK.open || MK.ready) return;
+  const gen = MK.gen;
   holoFade(1, 900);
-  MK.ready = true;
+  MK.ready = true; // the MODEL and PRINT buttons take orders
   mkAutoLoop(gen);
   mkLoops(gen);
 }
@@ -1159,79 +1132,39 @@ function mkLoops(gen) {
     },
   );
 }
-/* Exit in two phases. Phase 1 (in view, the cube waits for it): arms glide back to standing straight,
-   the machines go home, loose parts and the rocket fade, the hologram collapses. Phase 2 (during the
-   roll): everything sinks back into the cube and the hatches close. Returns once phase 1 is done. */
+/* leaving: the buttons and the game stop at once; the line goes on for as long as it is in view, then the factory is
+   put away */
 export function makClose() {
-  if (!MK.open) return Promise.resolve();
-  MK.open = false;
-  MK.ready = false;
-  const gen = ++MK.gen;
+  if (!MK.open) return;
+  MK.open = MK.ready = false;
+  MK.left = true;
   holoFade(0, 450);
-  mkRecycle();
-  mrReset();
-  const home = { z: 110, x: 0, y: 0 },
-    from = MK.pose || home,
-    f0 = { ...MK.fpose },
-    C = MK.cr,
-    c0 = [C.th, C.r, C.z];
-  const phase1 = Promise.all([
-    ...MK.arms.map(arm => {
-      const a0 = arm.ang || [0, 0, 0, 0];
-      return mkAnim(gen, 550, t => mkArmAngles(arm, ...a0.map(v => v * (1 - t))));
-    }),
-    mkAnim(gen, 550, t =>
-      mkSetPose({
-        z: from.z + (home.z - from.z) * t,
-        x: from.x + (home.x - from.x) * t,
-        y: from.y + (home.y - from.y) * t,
-      }),
-    ),
-    mkAnim(gen, 550, t => mkFabPose({ x: f0.x * (1 - t), y: f0.y + (-14 - f0.y) * t, d: f0.d * (1 - t) })),
-    mkAnim(gen, 550, t => {
-      mkCraneSet(c0[0] + (-0.6 - c0[0]) * t, c0[1] + (40 - c0[1]) * t, c0[2] + (MKL.jib - 20 - c0[2]) * t);
-      mkRocketZ(MK.rz * (1 - t));
-    }),
-  ]);
-  phase1.then(async () => {
-    if (!mkOK(gen)) return;
-    MK.pose = null;
-    MK.lift.style.transform = `translateZ(${MKL.asmH - 40}px)`;
-    mkDoors(MK.asmDoors, false);
-    mkRocketZ(0);
-    MK.arms.forEach(arm => mkAnim(gen, 500, t => (arm.ar.style.transform = `translateZ(${(-160 * t).toFixed(1)}px)`)));
-    MK.belts.forEach(b =>
-      mkAnim(
-        gen,
-        500,
-        t =>
-          (b.g.style.transform = `translateZ(${(-14 * t).toFixed(1)}px) scale3d(${b.axis === "x" ? Math.max(0.01, 1 - t).toFixed(3) : 1},${b.axis === "y" ? Math.max(0.01, 1 - t).toFixed(3) : 1},1)`),
-      ),
-    );
-    mkAnim(gen, 400, t => mkCraneFold(t)).then(() =>
-      mkAnim(gen, 600, t => (MK.crG.style.transform = `translateZ(${(-176 * t).toFixed(1)}px)`)),
-    );
-    mkAnim(gen, 600, t => {
-      MK.asmG.style.transform = `translateZ(${(-(MKL.asmH + 8) * t).toFixed(1)}px)`;
-      MK.fab.style.transform = `translateZ(${(-80 * t).toFixed(1)}px)`;
-    });
-    await mkAnim(gen, 700, t => (MK.pr.style.transform = `translateZ(${(-170 * t).toFixed(1)}px)`));
-    if (mkOK(gen)) Object.values(MK.hatch).forEach(ds => mkDoors(ds, false));
-  });
-  return phase1;
+  mrStop();
+  whenGone("back", mkAway);
 }
-/* whatever the factory was making fades away; the machines stay where they are */
-function mkRecycle() {
+function mkAway() {
+  if (!MK.left) return;
+  MK.left = false;
+  MK.gen++;
+  mkRecycle(true);
+  mrReset();
+  mkStand(false);
+}
+/* whatever the factory was making fades away (or is gone at once: `now`); the machines stay where they are */
+function mkRecycle(now) {
   const leftovers = [
     ...MK.items.children,
     ...MK.rocket.children,
     ...[...MK.fbed.children].filter(n => !n.classList.contains("box")),
   ];
-  leftovers.forEach(n => {
-    n.style.transition = "opacity .3s";
-    n.style.opacity = 0;
-  });
-  setTimeout(() => leftovers.forEach(n => n.remove()), 330);
+  if (now) leftovers.forEach(n => n.remove());
+  else {
+    leftovers.forEach(n => {
+      n.style.transition = "opacity .3s";
+      n.style.opacity = 0;
+    });
+    setTimeout(() => leftovers.forEach(n => n.remove()), 330);
+  }
   Object.assign(MK, {
     asm: { part: null, pcb: null, out: null },
     onBed: null,
@@ -1310,15 +1243,17 @@ function mkTick(now) {
     idle = !MK.open && (MK.holoOn || 0) <= 0.001 && !MK.fx.length;
   if (idle && !holo.was && !light.was) return void (MK.tPrev = 0);
   MK.tPrev = now;
-  if (MR.rb && MK.open) mrTick(dt);
+  if (MR.rb && (MK.open || MK.left)) mrTick(dt);
   holo.clear();
   light.clear();
   let fade = 0;
   if (!idle && seen("back") && (!ROLL.active || ROLL.keep.has("back"))) {
     if (MK.open) mrDeskTick(); // the control desk's lamps follow the line
-    const P = mkProject();
+    const P = mkProject(),
+      g = glance("back");
+    light.alpha = g;
     mkDrawFx(light, P, now / 1000, dt);
-    fade = Math.min(1, MK.holoOn || 0);
+    fade = Math.min(1, MK.holoOn || 0) * g;
     if (fade > 0) mkDrawHolo(holo, P, now, fade);
   }
   if (fade <= 0) [words.title, words.l1, words.l2, words.msg, ...words.tags].forEach(w => w.hide());

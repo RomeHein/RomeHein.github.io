@@ -41,8 +41,10 @@ export const OVER = {
 const PLACE = /* glsl */ `
 attribute vec4 iR0, iR1, iR2;
 uniform vec3 uLight, uCam;
+uniform vec4 uStand; // which way the face of the cube looks, how far what stands on it has come up (0…1)
 uniform float uLum;
 vec3 place(vec3 p) { vec4 v = vec4(p, 1.0); return vec3(dot(iR0, v), dot(iR1, v), dot(iR2, v)); }
+vec3 stand(vec3 p) { return p - uStand.xyz * max(dot(p, uStand.xyz) - 280.0, 0.0) * (1.0 - uStand.w); }
 vec3 turn(vec3 v) { return vec3(dot(iR0.xyz, v), dot(iR1.xyz, v), dot(iR2.xyz, v)); }
 `;
 const NOWHERE = "gl_Position = vec4(2.0, 2.0, 2.0, 1.0)";
@@ -72,7 +74,7 @@ export const boxMaterial = u =>
         // a side takes its lit colour as it turns to the light, the top keeps its own; the face dims them all
         vec4 c = abs(normal.z) > 0.5 ? iTop : mix(iSide, iLit, clamp(-1.3 * dot(uLight, n), 0.0, 1.0));
         vColor = vec4(c.rgb * uLum * iMisc.y, 1.0) * iMisc.x;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(place(position), 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(place(position)), 1.0);
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}
@@ -121,7 +123,7 @@ export const cylMaterial = (u, pages) =>
         // …and along its axis as a card standing in the middle of it would be: what is near its top goes under the lid
         vec2 up = (mat3(modelViewMatrix) * turn(vec3(0.0, 0.0, 1.0))).xy, off = (mat3(modelViewMatrix) * turn(vec3(p.xy - 0.5, 0.0))).xy;
         vUv = mix(iUvA.xy, iUvA.zw, vec2(across, 1.0 - p.z - dot(off, up) / max(dot(up, up), 1e-4)));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(place(p), 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(place(p)), 1.0);
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}
@@ -177,9 +179,10 @@ export const flatMaterial = (u, pages, soft) =>
         }
         float flags = iMisc.w, back = mod(flags, 2.0), dims = mod(floor(flags / 2.0), 2.0);
         vGlow = mod(floor(flags / 4.0), 2.0);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(p), 1.0);
         gl_Position.z -= (iMisc.z + 1.0) * ${BIAS} * gl_Position.w;
-        if (iMisc.x <= 0.002 || (back > 0.5 && (mat3(modelViewMatrix) * Z).z <= 0.0)) ${NOWHERE};
+        // (what lies flat on a face, or on what stands on it, is not seen from behind: its glow would show past the cube's edge)
+        if (iMisc.x <= 0.002 || ((back > 0.5 || dot(normalize(Z), uStand.xyz) > 0.99) && (mat3(modelViewMatrix) * Z).z <= 0.0)) ${NOWHERE};
         vUv = mix(iUvA.xy, iUvA.zw, position.xy);
         vUvB = mix(iUvB.xy, iUvB.zw, position.xy);
         vRect = iUvA;

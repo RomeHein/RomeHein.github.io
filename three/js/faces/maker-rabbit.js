@@ -490,8 +490,16 @@ function mrWires() {
   svg.querySelectorAll(".mr-wire").forEach((el, i) => (W[of[i].m] = W[of[i].m] || []).push(el));
   return W;
 }
-/* back to a fresh factory (the face opens or closes); the items themselves go with the factory's leftovers */
+/* the visitor leaves: nobody plays any more, the lights are back at once */
+export function mrStop() {
+  mrKeysUp();
+  if (BO.run && BO.run.g === MR_BLACKOUT) blackoutStop();
+  mrCatch(false);
+  MR.ghost.style.display = "none";
+}
+/* back to a fresh factory (this face is out of sight); the items themselves go with the factory's leftovers */
 export function mrReset() {
+  mrStop();
   Object.assign(MR, {
     sel: 0,
     rbNext: 0,
@@ -516,10 +524,6 @@ export function mrReset() {
     switchT: 0,
     barP: -1,
   });
-  mrKeysUp();
-  if (BO.run && BO.run.g === MR_BLACKOUT) blackoutStop();
-  mrCatch(false);
-  MR.ghost.style.display = "none";
   mrFences(false);
   MR.power.classList.remove("live");
   MR.gen.classList.remove("run");
@@ -541,7 +545,7 @@ export function mrDeskTick() {
   const job = MK.onBed && MK.onBed.job,
     p = job ? Math.round(job.st.p * 100) : MK.printed ? 100 : 0;
   if (p !== MR.barP) MR.bar.style.width = (MR.barP = p) + "%";
-  const on = MK.open, // all dark once the face closes
+  const on = MK.open, // all dark once the face is closed
     busy = {
       printer: on && !!(MK.onBed || MK.printed),
       fab: on && !!MK.flcd && MK.flcd.textContent !== "IDLE",
@@ -558,7 +562,7 @@ export function mrDeskTick() {
 }
 /* the tower's display scrolls a hint while this face is open: what to do next */
 export function mrHintText() {
-  if (!MK.open) return "";
+  if (!MK.ready) return "";
   return MR.rb ? "GET THE CARROT" : "BUILD THE RABBIT";
 }
 /* a line on the hologram, under the model: pink for a refusal or a mishap, teal for news */
@@ -1167,7 +1171,7 @@ export function mrTick(dt) {
   R.hd += dh * Math.min(1, dt * 12);
   R.ph = (mx || my) && !R.air ? R.ph + dt * 15 : 0; // little hops while it runs
   const c = MR.carrot;
-  if (c && !c.eaten && R.z >= MKL.asmH - 1 && Math.hypot(R.x - MKL.asm[0], R.y - MKL.asm[1]) < 13) mrWin(c);
+  if (c && !c.eaten && MK.ready && R.z >= MKL.asmH - 1 && Math.hypot(R.x - MKL.asm[0], R.y - MKL.asm[1]) < 13) mrWin(c);
   if (mx || my || R.air || S) hurry(200); // somebody plays: every frame of the display
   mrDraw(R, sup, dt);
 }

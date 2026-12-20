@@ -8,13 +8,13 @@ import { displayEl, FACES, blinkScreenLeds, buildModules, buildParts, buildScree
 import { buildDisplay, buildNixie, buildTower, buildTowerParts, placeLinks, showSeg } from "./tower.js";
 import { aiChatter, aiClose, aiOpen, buildAI } from "./faces/ai.js";
 import { buildMobile, mobOff, mobOn } from "./faces/mobile.js";
-import { buildSoftware, SW, swClose, swOpen } from "./faces/software.js";
-import { buildMaker, makClose, makOpen, MK } from "./faces/maker.js";
+import { buildSoftware, swClose, swOpen } from "./faces/software.js";
+import { buildMaker, makClose, makSet, makStart } from "./faces/maker.js";
 import { fitLabels } from "./faces/kit.js";
 import { buildBgCubes } from "./background.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
-import { applyQ, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
+import { applyQ, bring, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
 import { faces, glassStage, towerStage } from "./scene.js";
 import { soon, stages } from "./engine/stage.js";
 import { createView, fit, run, sharpness, view } from "./engine/view.js";
@@ -52,25 +52,22 @@ export async function select(i, press = false) {
   renderPanel(i === HAL ? -1 : i);
   setHash(i === HAL ? -1 : i);
   const face = i === HAL ? "bottom" : FACES[i];
-  if (face) soon(faces[face].stage);
+  if (i === HAL) soon(faces.bottom.stage, faces.back.stage); // (the maker's shows next to HAL)
+  else if (face) soon(faces[face].stage);
 
-  // 0) a topic face is up: roll the board back on top first
+  // 0) a topic face is up: roll the board back on top first. What works on that face goes on until it is out of sight
+  bring(null);
+  aiClose();
+  mobOff();
+  swClose();
+  makClose();
   if (!isHome()) {
     setLed("pink", true);
-    aiClose();
-    mobOff();
-    if (MK.open) {
-      await makClose();
-      if (my !== seqId) return;
-    } // let the factory settle in view first
-    if (SW.open) {
-      await swClose();
-      if (my !== seqId) return;
-    }
     await rollTo(HOME, 900);
     if (my !== seqId) return;
   }
-  // 1) the core chip fires and a pulse runs through every track in the module's colour
+  // 1) the core chip fires and a pulse runs through every track in the module's colour; meanwhile, behind the cube,
+  // what stands on the topic's face comes up: it is all there when the cube turns
   if (press && i >= 0 && i !== HAL) pressKnob(modules[i]._knob, 6);
   chipFlash(color);
   wave(color, i === HAL ? ["top"] : i >= 0 ? ["top", face] : ["top", "front", "left"]);
@@ -79,16 +76,19 @@ export async function select(i, press = false) {
     setLed("pink", false);
     return;
   }
+  if (face === "back") makSet();
+  bring(face);
   await sleep(650);
   if (my !== seqId) return;
   // 2) the cube rolls over the module's edge: the topic's own face comes up on top (HAL's: it turns right over)
   setLed("pink", true);
   if (face === "front") aiOpen();
-  if (face === "back") setTimeout(() => my === seqId && makOpen(), reduce ? 0 : 950);
   await rollTo(FACE_UP[face], i === HAL ? 2000 : 1400);
-  if (face === "left" && my === seqId) mobOn();
-  if (face === "right" && my === seqId) swOpen();
-  if (my === seqId) setLed("pink", false);
+  if (my !== seqId) return;
+  if (face === "left") mobOn();
+  if (face === "right") swOpen();
+  if (face === "back") makStart();
+  setLed("pink", false);
 }
 
 addEventListener("keydown", e => {

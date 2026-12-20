@@ -17,13 +17,14 @@ import { D2R, ISO, YAW, mv, qMat, rx, ry } from "../math.js";
 import { faces } from "../scene.js";
 import { eCap, smdC, smdR } from "../parts.js";
 import { AI_LINK, trimVia } from "../board.js";
-import { Q, ROLL, seen } from "../orientation.js";
+import { Q, ROLL, glance, seen, whenGone } from "../orientation.js";
 import { SW_MONO, during, mkG, mkWait, swFit } from "./kit.js";
 
 /* tween bound to the Software face's own run counter (cancelled when the face is torn down) */
 const swAnim = (gen, dur, fn, ease = eio) => during(() => gen === SW.gen, dur, fn, ease);
-export const SW = {
+const SW = {
   open: false,
+  left: false, // the visitor has left, the face is still in view
   gen: 0,
   keys: [],
   fkeys: [],
@@ -839,20 +840,22 @@ function swTick(now) {
     const P = swProject(),
       dt = Math.min(0.05, (now - (swPrev || now)) / 1000);
     swPrev = now;
-    swDrawGlobe(pen, P, now / 1000);
+    const g = glance("right");
+    swDrawGlobe(pen, P, now / 1000, SW.fade * g);
+    pen.alpha = g;
     swDrawSparks(pen, P, dt);
   }
   pen.send();
 }
 /* wireframe globe: the far half is drawn dimmer than the near half, so it reads as a sphere */
-function swDrawGlobe(pen, P, t) {
+function swDrawGlobe(pen, P, t, fade) {
   const G = SWL.globe,
     R = G.r,
     live = SW.live,
     c = P(G.cx, G.cy, G.z),
     base = P(G.cx, G.cy, 27),
     ink = a => [127 - 28 * live, 196 + 34 * live, 255 - 65 * live, a];
-  pen.alpha = SW.fade;
+  pen.alpha = fade;
   // projection cone from the lens: it fades up to the globe's centre
   const a0 = 0.22 + 0.2 * live;
   pen.strip([
@@ -898,11 +901,10 @@ function swDrawGlobe(pen, P, t) {
         tilt = (k - 1) * 0.6,
         r1 = R + 6,
         q = P(G.cx + r1 * Math.cos(a), G.cy + r1 * Math.sin(a) * Math.cos(tilt), G.z + r1 * Math.sin(a) * Math.sin(tilt));
-      pen.alpha = SW.fade * live * (q[2] >= c[2] ? 1 : 0.3);
+      pen.alpha = fade * live * (q[2] >= c[2] ? 1 : 0.3);
       pen.disc(q[0], q[1], 5.5, [99, 230, 190, 0.55], [99, 230, 190, 0]);
       pen.disc(q[0], q[1], 1.8, [234, 255, 248, 1]);
     }
-  pen.alpha = 1;
 }
 /* sparks thrown by the iron while it works on a stack (stage-space particles, projected every frame) */
 function swDrawSparks(pen, P, dt) {
@@ -1390,6 +1392,7 @@ function swCover(y) {
 /* after the roll lands: the case slides off the electronics, into its bay at the back of the face, and stays there */
 export async function swOpen() {
   if (SW.open) return;
+  if (SW.left) swAway();
   SW.open = true;
   const gen = ++SW.gen,
     L = SWL;
@@ -1406,13 +1409,21 @@ export async function swOpen() {
   swTraffic();
   swLoop(gen);
 }
-/* leaving: the line stops and tidies up, the case slides back over the electronics */
+/* leaving: the traffic stops and the globe goes out at once; the line goes on for as long as it is in view, then
+   everything is put away and the case is closed */
 export function swClose() {
-  if (!SW.open) return Promise.resolve();
+  if (!SW.open) return;
   SW.open = false;
-  const gen = ++SW.gen,
-    L = SWL;
+  SW.left = true;
   clearTimeout(SW.trafficT);
+  const f0 = SW.fade;
+  swAnim(SW.gen, 400, t => (SW.fade = f0 * (1 - t)));
+  whenGone("right", swAway);
+}
+function swAway() {
+  if (!SW.left) return;
+  SW.left = false;
+  SW.gen++;
   SW.mode = "loop";
   SW.fkeys.forEach(k => k.classList.remove("on"));
   Object.values(SW.hot).forEach(els => els.forEach(el => el.classList.remove("hot")));
@@ -1438,25 +1449,9 @@ export function swClose() {
   SW.file = "";
   SW.caret = false;
   swDraw();
-  return (async () => {
-    const f0 = SW.fade,
-      l0 = SW.live,
-      c0 = SW.arm.C.slice(),
-      h0 = [SW.hy, SW.hd],
-      park = (L.lane.be + L.lane.fe) / 2;
-    const rest = [swRestAngle(c0[0]), SW_REST[1], SW_REST[2]];
-    swAnim(gen, 450, t => {
-      SW.fade = f0 * (1 - t);
-      SW.live = l0 * (1 - t);
-      swArmPose(
-        SW.arm,
-        c0.map((v, i) => swLerp(v, rest[i], t)),
-      );
-      swHead(swLerp(h0[0], park, t), h0[1] * (1 - t));
-    }).then(() => {
-      if (swOK(gen)) SW.arm.C = SW_REST.slice();
-    });
-    const y0 = SW.cy;
-    await swAnim(gen, 250 + (600 * Math.abs(y0)) / L.slide, t => swCover(swLerp(y0, 0, t)), eio);
-  })();
+  SW.fade = SW.live = 0;
+  SW.arm.C = SW_REST.slice();
+  swArmPose(SW.arm, SW.arm.C);
+  swHead((SWL.lane.be + SWL.lane.fe) / 2, 0);
+  swCover(0);
 }

@@ -48,6 +48,10 @@ elements but **parts** (`engine/part.js`): light objects with the few things the
 Nothing is worked out for a face that does not show, and nothing is painted twice. Moving a part costs a few numbers;
 changing its text, colours or size costs a small picture.
 
+Three faces of the cube are always turned away, with what stands on them put down inside it. When the cube is about to
+turn to one of them, the face is painted and its machines come up behind the cube, out of sight; they go back down once
+the face is out of sight again (`js/orientation.js`). So nothing appears or disappears in the middle of a turn.
+
 ### Writing for it
 
 - Move things with `transform` and `opacity`: they cost nothing. Avoid animating a size, a colour or a shadow.

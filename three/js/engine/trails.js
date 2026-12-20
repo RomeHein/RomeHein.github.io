@@ -69,6 +69,7 @@ const material = (u, tex) =>
       attribute vec2 aAlong; // distance along the path, across it
       attribute float aId;
       uniform sampler2D uState;
+      uniform vec4 uStand;
       varying vec2 vAt;
       flat varying vec4 vColor, vDash, vGlow, vHalo;
       void main() {
@@ -80,7 +81,7 @@ const material = (u, tex) =>
         vAt = aAlong;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position.z -= (vGlow.w + 1.5) * ${BIAS} * gl_Position.w;
-        if (vColor.a <= 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (vColor.a <= 0.003 || (mat3(modelViewMatrix) * uStand.xyz).z < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // (the face is turned away)
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}

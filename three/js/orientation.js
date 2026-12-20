@@ -2,11 +2,14 @@
    ORIENTATION — the cube rolls over an edge so the clicked topic's face
    comes up on top. Orientation is a quaternion, slerped; each frame the
    shaders get the cube's matrix, the light and the camera in the cube's
-   own frame, and a shade and a luminance for every face.
+   own frame, and a shade and a luminance for every face. What stands on
+   a face is up before the cube turns to it, and stays until it is out of
+   sight.
    ===================================================================== */
 import { ISO, YAW, qAxis, qMat, qSlerp, mv, mtv, rx, ry } from "./math.js";
 import { AT, DEPTH, VIEW, cubeLight, cubeRig, faces } from "./scene.js";
 import { build, mul, steps } from "./engine/mat.js";
+import { clock } from "./engine/motion.js";
 import { eio, hurry, reduce, tween, view } from "./core.js";
 
 /* target orientation for each state: the topic's face rolls up to the top */
@@ -26,6 +29,15 @@ const FACE_N = {
   left: [-1, 0, 0],
   right: [1, 0, 0],
 };
+/* how much a face looks at the camera: 1 at rest, 0 on edge, less when it is turned away */
+const sight = (M, k) => rx(ry(mv(M, FACE_N[k]), YAW), ISO)[2] / Math.sin(-ISO);
+/* and of each face: how far what stands on it is out (0…1), until when the roll shows it, what waits until it is gone */
+for (const k in faces) {
+  const s = sight(qMat(HOME), k),
+    out = +(s > 0);
+  Object.assign(faces[k], { sight: s, out, until: 0, gone: null });
+  faces[k].stage.u.uStand.value.set(...FACE_N[k], out);
+}
 export let Q = HOME;
 let turning = null,
   lift = 0; // how low the cube still is (the intro raises it)
@@ -46,8 +58,8 @@ export function applyQ(q = Q) {
       lit = Math.min(1, Math.max(0, -1.25 * n[0])) * (1 - up),
       f = faces[k],
       lum = Math.min(1, 0.42 + 0.58 * up + 0.38 * lit);
-    // three faces always point away from the camera: they are neither updated nor drawn
-    f.stage.show(rx(n, ISO)[2] > -0.02);
+    f.sight = sight(M, k);
+    f.stage.away = f.sight <= 0;
     f.d.style.opacity = +((1 - up) * (1 - lit)).toFixed(3);
     f.l.style.opacity = +lit.toFixed(3);
     f.stage.u.uLum.value = lum < 0.985 ? lum : 1;
@@ -59,8 +71,45 @@ export function sinkCube(dy) {
   lift = dy;
   applyQ();
 }
-/* where a face stands: is it seen at all? */
-export const seen = k => faces[k].stage.visible;
+/* is a face in view? */
+export const seen = k => faces[k].sight > 0;
+/* what is drawn over a face without being hidden by the cube (light: pen.js) goes out as the face turns away: 1 … 0 */
+export const glance = k => Math.min(1, Math.max(0, 2 * faces[k].sight));
+
+/* ---------------- what stands on the faces ----------------
+   The tall parts of a face show past the cube's edges well before the face itself, and long after it. So a face is
+   drawn from before the roll that brings it into view until after the one that takes it away. Three faces are always
+   behind: at rest, nothing of them shows, what stands on them is down in the cube. It comes up behind the cube before
+   it starts to turn (bring), and goes down once the face is out of sight. */
+const UP = 400, // ms
+  DOWN = 380;
+let coming = null,
+  at = 1; // where the roll is, 0…1
+/* the next face to come up (null: none) */
+export const bring = k => void (coming = k);
+/* fn() as soon as a face is out of sight */
+export const whenGone = (k, fn) => void (faces[k].gone = fn);
+function standUp() {
+  for (const k in faces) {
+    const f = faces[k],
+      s = f.stage,
+      up = f.sight > 0 || f.until > at || k === coming;
+    if (k === coming && f.sight <= 0 && !turning && s.unpainted()) continue; // (it is painted first: stage.js, soon)
+    const o = reduce ? +up : up ? Math.min(1, f.out + clock.dt / UP) : Math.max(0, f.out - clock.dt / DOWN);
+    if (o !== f.out) {
+      f.out = o;
+      s.u.uStand.value.w = o * o * (3 - 2 * o);
+      view.dirty = true;
+    }
+    s.show(f.sight > 0 || o > 0);
+    if (f.gone && !s.visible) {
+      const fn = f.gone;
+      f.gone = null;
+      fn();
+    }
+  }
+}
+view.before.push(standUp);
 
 /* During a roll only the face we leave and the face we go to keep animating; the rest (other faces, the tower, the
    background cubes) pauses. */
@@ -79,18 +128,28 @@ function upFace(q) {
   return best;
 }
 export function rollTo(target, dur = 1400) {
+  if (turning && turning.to === target) return turning.end; // it is on its way there
   if (turning) turning.stop();
   if (reduce) {
     applyQ(target);
     return Promise.resolve();
   }
+  // how far into the roll each face is seen for the last time
+  for (const k in faces) faces[k].until = 0;
+  for (let i = 1; i <= 24; i++)
+    for (const k in faces) if (sight(qMat(qSlerp(Q, target, i / 24)), k) > 0) faces[k].until = i / 24;
+  at = 0;
   ROLL.active = true;
   ROLL.keep = new Set([upFace(Q), upFace(target)]);
   hurry(dur + 100);
   const from = Q,
-    my = (turning = tween(dur, t => applyQ(qSlerp(from, target, t)), eio));
-  return my.then(done => {
-    if (turning === my) ROLL.active = false;
+    my = (turning = tween(dur, t => applyQ(qSlerp(from, target, (at = t))), eio));
+  my.to = target;
+  return (my.end = my.then(done => {
+    if (turning === my) {
+      ROLL.active = false;
+      turning = null;
+    }
     return done;
-  });
+  }));
 }

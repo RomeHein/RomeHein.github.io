@@ -148,9 +148,10 @@ export class Stage {
     this.group.matrixAutoUpdate = false;
     rig.add(this.group);
     this.visible = true;
+    this.away = false; // drawn, but turned away from the viewer (orientation.js)
     this.relist = true;
     this.waiting = [];
-    this.u = { ...light, uLum: { value: 1 } };
+    this.u = { ...light, uLum: { value: 1 }, uStand: { value: new THREE.Vector4(0, 0, 0, 1) } };
     this.build();
     root.ownStage = this;
     root.join(this);
@@ -200,6 +201,10 @@ export class Stage {
     };
     again(this.root);
     this.relist = true;
+  }
+  /* does something still have to be painted before it can show? */
+  unpainted() {
+    return this.waiting.some(([list, p]) => list === "look" && p.stage === this);
   }
   show(on) {
     if (this.visible === on) return;
@@ -616,14 +621,15 @@ export class Stage {
 /* the parts between the page and the stages: styled, never drawn */
 export const ground = { ground: true, visible: true, relist: false, drop() {} };
 
-/* The next face to show. What waits on it is painted before it does, a little in each frame: a whole face at once takes
-   longer than a frame */
-let next = null;
-export const soon = s => (next = s);
+/* The next faces to show. What waits on them is painted before they do, a little in each frame: a whole face at once
+   takes longer than a frame */
+let next = [];
+export const soon = (...l) => (next = l);
 function ahead(ms) {
-  const s = next,
-    end = performance.now() + ms;
-  if (!s || s.visible) return void (next = null);
+  const end = performance.now() + ms;
+  while (next.length && (next[0].visible || !next[0].unpainted())) next.shift();
+  const s = next[0];
+  if (!s) return;
   s.waiting = s.waiting.filter(([list, p]) => {
     if (list !== "look" || p.stage !== s || performance.now() > end || load() > 1e6) return true;
     s.look(p);
