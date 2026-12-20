@@ -3,6 +3,9 @@
    which opens in several steps. It can be reached once the four hidden
    games are won (board.js: "HAL").
 
+   One rabbit cannot reach the prism: a shield stands in its way. Its laser
+   has to go through the crystal over another rabbit, which sends it on where
+   that one looks.
    The first step: each game won leaves its rabbit on one of the columns
    around the cube (rabbits.js). Here, each rabbit shines a laser, and a
    knob in each corner of the face turns one of them. The knob also drives,
@@ -33,7 +36,9 @@ const C = 280, // the door's middle
   CATCH = 3.6, // from how far it drops into place (deg): a pixel of the hand on a knob is up to 3.5
   DRAG = 0.5, // how much of its turn a knob gives the one it drags
   NEXT = [null, 2, 3, 0], // which one that is: maker, web, AI, mobile (the last one drags none)
-  WHITE = [255, 250, 240];
+  WHITE = [255, 250, 240],
+  SHIELD = { of: 2, d: 74, w: 78 }, // whose way is blocked, how far from it, how wide
+  RELAY = { of: 3, z: 104 }; // who carries the crystal, and how high
 /* the knobs: in the face's corners, in the order the columns stand around the cube */
 const KNOB_AT = [
   [62, 62],
@@ -58,6 +63,7 @@ export const VAULT = {
   heat: 0, // the lens taking it, 0…1
   flash: 0,
   slam: 0, // when the key got home
+  blocked: 0, // when the shield last stopped a laser
   slip: 0, // when a knob last dragged a disc out of line
   knobs: [], // one for each rabbit, with all it drives
 };
@@ -141,10 +147,14 @@ export function buildVault() {
   parts.lens = lens.r;
   div("vt-iris", lens.t);
 
-  RABBITS.forEach(r => {
-    r.goal = solve(r);
-    r.far = Math.hypot(...muzzle(r, 0, 0).map((v, i) => v - TARGET[i]));
+  const carrier = RABBITS[RELAY.of].at;
+  RELAY.at = [carrier[0], carrier[1] - RELAY.z * 0.8165];
+  RABBITS.forEach((r, i) => {
+    r.to = i === SHIELD.of ? RELAY.at : TARGET;
+    r.goal = solve(r, r.to);
+    r.far = Math.hypot(...muzzle(r, 0, 0).map((v, i) => v - r.to[i]));
   });
+  buildShield();
   RABBITS.forEach((r, i) => knob(g, r, i));
   buildPrism();
   pen = new Pen(330); // over everything, the column in front too
@@ -289,11 +299,11 @@ function knob(g, r, i) {
 }
 
 /* ---------------- aiming ---------------- */
-/* the heading that points a rabbit at the prism: its beam is level, so where it goes on screen says it all */
-function solve(r) {
+/* the heading that points a rabbit at the prism, or at the crystal: its beam is level, so where it goes on screen says it all */
+function solve(r, to) {
   const [x, y] = muzzle(r, 0, 0),
-    a = (TARGET[0] - x) / Math.SQRT1_2,
-    b = (TARGET[1] - y) / 0.40825;
+    a = (to[0] - x) / Math.SQRT1_2,
+    b = (to[1] - y) / 0.40825;
   return Math.atan2((a + b) / 2, (a - b) / 2) / rad;
 }
 const apart = (a, b) => ((((a - b) % 360) + 540) % 360) - 180;
@@ -369,9 +379,60 @@ function point(i, deg) {
 /* something heavy falls into place: the whole cube feels it */
 const knock = (px, ms) => !ROLL.active && tween(ms, t => !ROLL.active && sinkCube(t < 1 ? px * Math.sin(t * 14) * (1 - t) : 0));
 const linked = () => RABBITS.filter(r => r.on).length;
+/* does its light get to the prism? */
+const arrives = (r, i) => r.on && (i !== SHIELD.of || RABBITS[RELAY.of].on);
+const lately = t => t > 0 && performance.now() - t < 9000;
 /* what the tower's display says while the face is up */
 export const vaultHint = () =>
-  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : VAULT.slip && performance.now() - VAULT.slip < 9000 ? "THAT KNOB DRAGS ANOTHER DISC" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
+  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : lately(VAULT.slip) ? "THAT KNOB DRAGS ANOTHER DISC" : lately(VAULT.blocked) && !RABBITS[SHIELD.of].on ? "NO WAY THROUGH: TRY THE CRYSTAL" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
+
+/* ---------------- the shield and the crystal ---------------- */
+function buildShield() {
+  const r = RABBITS[SHIELD.of],
+    n = 7,
+    w = SHIELD.w / n;
+  SHIELD.dir = solve(r, TARGET);
+  const g = (parts.shield = mkG(mkG(r.root, SHIELD.d * Math.cos(SHIELD.dir * rad), SHIELD.d * Math.sin(SHIELD.dir * rad), `rotateZ(${SHIELD.dir}deg)`)));
+  box(g, -6, -SHIELD.w / 2 - 4, 12, SHIELD.w + 8, 5, "vt-block", 0);
+  for (let i = 0; i < n; i++) box(g, -2.5, -SHIELD.w / 2 + i * w, 5, w, 72, i % 2 ? "vt-plate dark" : "vt-plate", 5);
+  for (const y of [-SHIELD.w / 2 - 4, SHIELD.w / 2]) box(g, -4, y, 8, 4, 80, "vt-rail", 5);
+}
+/* where a laser meets the shield: how far from the rabbit's middle (0: it does not) */
+function stopped(r, i) {
+  if (i !== SHIELD.of || r.on || VAULT.prism < 1) return 0;
+  const off = apart(r.hd, SHIELD.dir) * rad;
+  return Math.abs(off) < 1.2 && Math.abs(Math.tan(off)) * SHIELD.d < SHIELD.w / 2 + 3 ? (SHIELD.d - 3) / Math.cos(off) : 0;
+}
+/* the crystal, in the colour of the light it is there for, and what it sends on */
+function relay(now) {
+  const r = RABBITS[SHIELD.of],
+    by = RABBITS[RELAY.of],
+    up = Math.max(0, VAULT.prism * 1.5 - 0.5) * by.glow;
+  if (up <= 0) return;
+  const [X, Y0] = RELAY.at,
+    Y = Y0 + (reduce ? 0 : 2 * Math.sin(now / 700)),
+    a = reduce ? 0.6 : now / 1300,
+    P = q => [X + 10 * Math.cos(a + (q * Math.PI) / 2), Y + 5 * Math.sin(a + (q * Math.PI) / 2)],
+    got = r.on ? r.lit : 0;
+  pen.alpha = up;
+  pen.add = true;
+  pen.disc(X, Y, 24 + 16 * got + (reduce ? 0 : 3 * Math.sin(now / 350)), [...r.rgb, 0.3 + 0.45 * got], [...r.rgb, 0]);
+  if (got) {
+    const from = muzzle(by, by.hd),
+      far = muzzle(by, by.hd, 2400),
+      to = by.on ? TARGET : [X + far[0] - from[0], Y + far[1] - from[1]],
+      t = reduce ? 1 : Math.min(1, Math.max(0, (now - VAULT.knobs[SHIELD.of].link - 120) / 260));
+    beam([X, Y], [X + (to[0] - X) * t, Y + (to[1] - Y) * t], r.rgb, got * (by.on ? 1 : 0.8), now, 5);
+  }
+  pen.add = false;
+  for (const z of [-15, 15])
+    for (let q = 0; q < 4; q++) {
+      const f = [P(q), P(q + 1), [X, Y + z]];
+      pen.poly(f, [...r.rgb.map(c => c + (255 - c) * 0.35), 0.2 + 0.2 * got]);
+      pen.path([...f, f[0]], 0.9, [225, 240, 255, 0.8]);
+    }
+  pen.alpha = 1;
+}
 
 /* ---------------- the prism ---------------- */
 function buildPrism() {
@@ -382,10 +443,13 @@ function buildPrism() {
   cyl(parts.stand, 0, 0, 30, 9, "vt-bezel", 8);
   g.style.visibility = "hidden";
   parts.prism = g;
+  setPrism(0);
 }
 function setPrism(k) {
   VAULT.prism = k;
   parts.prism.style.visibility = k > 0 ? "" : "hidden";
+  parts.shield.style.visibility = k > 0 ? "" : "hidden";
+  parts.shield.style.transform = `scale3d(1,1,${Math.max(0.01, k).toFixed(3)})`;
   parts.hatch.style.transform = `translateZ(.4px) scale(${Math.min(1, k * 2.5).toFixed(3)})`;
   parts.stand.style.transform = `translateZ(${(-40 * (1 - Math.max(0, k * 1.5 - 0.5))).toFixed(2)}px)`;
 }
@@ -400,7 +464,7 @@ function drawPrism(k, a, now) {
     tri = [[-33, -23], [33, -23], [0, 34]],
     F = tri.map(([u, z]) => P(u, z, 15)),
     B = tri.map(([u, z]) => P(u, z, -15)),
-    n = linked(),
+    n = RABBITS.filter(arrives).length,
     faint = [150, 185, 255];
   const area = q => q.reduce((t, p, i) => t + p[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p[1], 0);
   const sides = [F, [...B].reverse(), ...[0, 1, 2].map(i => [B[i], B[(i + 1) % 3], F[(i + 1) % 3], F[i]])],
@@ -414,7 +478,7 @@ function drawPrism(k, a, now) {
   pen.add = true;
   // the light it holds: a disc for each beam, then white
   RABBITS.forEach((r, i) => {
-    if (!r.on) return;
+    if (!arrives(r, i)) return;
     const w = now / 700 + (i * Math.PI) / 2,
       x = TARGET[0] + 6 * Math.cos(w),
       y = TARGET[1] + 5 * Math.sin(w);
@@ -587,13 +651,20 @@ function tick(now) {
       r.hit = Math.max(0, r.hit - 0.03);
       if (!r.lit) continue;
       const from = muzzle(r, r.hd),
-        far = muzzle(r, r.hd, 2400),
-        to = r.on ? TARGET : far;
+        wall = stopped(r, i),
+        far = muzzle(r, r.hd, wall ? wall - r.nose[0] * r.k : 2400),
+        to = r.on ? r.to : far;
+      if (wall && r.lit === 1) {
+        VAULT.blocked = performance.now();
+        pen.disc(...far, 17, [...r.rgb, 0.85], [...r.rgb, 0]);
+        sparks(far, (now % 380) / 380, r.rgb, 9, 26);
+      }
       beam(from, from.map((v, j) => v + (to[j] - v) * r.lit), r.rgb, 0.55 + 0.45 * r.lit * (r.on ? 1 : 0.55), now, i * 2);
       pen.disc(...from, 13, [...r.rgb, 0.9 * r.lit], [...r.rgb, 0]);
       pen.disc(...from, 3, [255, 255, 255, r.lit], [255, 255, 255, 0]);
     }
     pen.add = false;
+    relay(now);
     // it turns until it holds the four beams
     drawPrism(VAULT.prism, reduce || VAULT.step || linked() === 4 ? Math.PI / 4 : Math.PI / 4 + 0.5 * Math.sin(now / 2600), now);
     pen.add = true;

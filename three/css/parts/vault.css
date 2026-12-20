@@ -220,6 +220,16 @@
   --cs2: #eef0ff;
   --ct: #b4bbe6;
 }
+.vt-plate {
+  --t: #ffc877;
+  --sd: #c9802a;
+  --sl: #ffb547;
+}
+.vt-plate.dark {
+  --t: #3a3f86;
+  --sd: #14163c;
+  --sl: #23265e;
+}
 .vt-block {
   --t: #4d54ae;
   --sd: #1b1f58;
