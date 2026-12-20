@@ -10,7 +10,8 @@
    its rabbit aims at the prism that has come out of the tower's top, the
    disc's gate faces the key. The prism joins the lasers that reach it into
    a white beam, sent to the lens in the middle of the door. With all four,
-   the gates make one straight channel: the light frees the key, which slides
+   (a knob also drags the next one of a chain along, at half its speed: they
+   have to be set in the right order), the gates make one straight channel: the light frees the key, which slides
    in and holds the discs together; the shafts lift off, discs and wheel turn
    as one, and half of the bolts draw back.
    ===================================================================== */
@@ -30,6 +31,8 @@ const C = 280, // the door's middle
   REACH = 16, // how near the prism's middle a beam has to pass (px)
   GEAR = 0.5, // how much a rabbit turns when its knob does
   CATCH = 3.6, // from how far it drops into place (deg): a pixel of the hand on a knob is up to 3.5
+  DRAG = 0.5, // how much of its turn a knob gives the one it drags
+  NEXT = [null, 2, 3, 0], // which one that is: maker, web, AI, mobile (the last one drags none)
   WHITE = [255, 250, 240];
 /* the knobs: in the face's corners, in the order the columns stand around the cube */
 const KNOB_AT = [
@@ -55,6 +58,7 @@ export const VAULT = {
   heat: 0, // the lens taking it, 0…1
   flash: 0,
   slam: 0, // when the key got home
+  slip: 0, // when a knob last dragged a disc out of line
   knobs: [], // one for each rabbit, with all it drives
 };
 const parts = {};
@@ -207,6 +211,25 @@ function shaft(g, i) {
   lift(s, 0);
   return s;
 }
+/* The bar along the face's edge from a knob to the one it drags. It has the colour of the knob that turns it, and turns
+   with that one only */
+function bar(g, i) {
+  if (NEXT[i] === null) return null;
+  const [x, y] = KNOB_AT[i],
+    [u, v] = KNOB_AT[NEXT[i]],
+    l = Math.hypot(u - x, v - y),
+    out = 31, // from the line between the two knobs, towards the edge
+    ox = x === u ? Math.sign(x - C) * out : 0,
+    oy = y === v ? Math.sign(y - C) * out : 0,
+    arm = mkG(g, x + ox, y + oy, `rotateZ(${Math.atan2(v - y, u - x) / rad}deg)`),
+    lie = mkG(arm, 0, 0, "translateZ(15px)"),
+    spin = mkG(lie);
+  arm.style.setProperty("--c", RABBITS[i].color);
+  cyl(mkG(lie, 26, 0, "rotateY(90deg)"), 0, 0, 7, l - 52, "vt-rod", 0);
+  for (const a of [0, 180]) box(mkG(spin, 0, 0, `rotateX(${a}deg)`), 48, -1.3, l - 96, 2.6, 1.8, "vt-spline", 2.8);
+  for (const at of [34, l / 2 - 6, l - 46]) box(arm, at, -8, 12, 16, 22, "vt-block", 0);
+  return spin;
+}
 /* off its disc, `k` (0…1) */
 function lift(s, k) {
   s.off = k;
@@ -230,8 +253,9 @@ function knob(g, r, i) {
   const cap = cyl(turn, 0, 0, 49, 22, "vt-knob", 49);
   div("vt-mark", cap.t);
   div("vt-icon", cap.t).innerHTML = ICONS[r.icon];
+  // own, shown: how far a hand has turned it in all, and how far its bar has followed
   // pos, v: where the mechanism is (as its rabbit's heading) and how fast it goes; link: when its laser reached the prism
-  const k = { r, el: w, turn, shaft: shaft(g, i), hold: null, pos: r.start, v: 0, link: 0 };
+  const k = { r, el: w, turn, shaft: shaft(g, i), bar: bar(g, i), own: 0, shown: 0, hold: null, pos: r.start, v: 0, link: 0 };
   VAULT.knobs.push(k);
   w.classList.add("vt-k");
   drive(i);
@@ -252,7 +276,7 @@ function knob(g, r, i) {
     const a = angle(e),
       d = ((a - k.hold + 540) % 360) - 180;
     k.hold = a;
-    aim(i, r.raw + d * GEAR);
+    crank(i, d * GEAR);
   });
   const drop = () => (k.hold = null);
   w.addEventListener("pointerup", drop);
@@ -260,7 +284,7 @@ function knob(g, r, i) {
   w.addEventListener("wheel", e => {
     if (!VAULT.open) return;
     e.preventDefault();
-    aim(i, r.raw + Math.max(-6, Math.min(6, e.deltaY * 0.06)));
+    crank(i, Math.max(-6, Math.min(6, e.deltaY * 0.06)));
   });
 }
 
@@ -288,6 +312,11 @@ function drive(i) {
 /* it follows the hand with some weight, and drops into place with a knock */
 function settle(dt) {
   VAULT.knobs.forEach((k, i) => {
+    if (k.bar && k.shown !== k.own) {
+      k.shown = reduce || Math.abs(k.own - k.shown) < 0.02 ? k.own : k.shown + (k.own - k.shown) * Math.min(1, dt * 20);
+      k.bar.style.transform = `rotateX(${((k.shown * 7) % 360).toFixed(1)}deg)`;
+      hurry(150);
+    }
     const { r } = k,
       to = k.pos + apart(r.on ? r.goal : r.raw, k.pos);
     if (Math.abs(to - k.pos) < 0.01 && Math.abs(k.v) < 0.5) {
@@ -303,11 +332,28 @@ function settle(dt) {
     hurry(150);
   });
 }
-/* turn a rabbit; near the prism, it clicks into place */
-export function aim(i, deg) {
-  const r = RABBITS[i];
-  if (!r.won || VAULT.step || VAULT.busy) return; // (once the step is done, they stay)
-  const was = r.on;
+/* a hand turns a knob, so many degrees of its rabbit: the one it drags follows */
+function crank(i, by) {
+  if (!RABBITS[i].won || VAULT.step || VAULT.busy) return; // (once the step is done, they stay)
+  const n = NEXT[i];
+  VAULT.knobs[i].own += by;
+  point(i, RABBITS[i].raw + by);
+  if (n !== null && RABBITS[n].won) {
+    const was = RABBITS[n].on;
+    point(n, RABBITS[n].raw + by * DRAG);
+    if (was && !RABBITS[n].on) {
+      VAULT.slip = performance.now();
+      knock(-1.2, 200);
+    }
+  }
+  vaultPanel.update();
+}
+/* the same, up to a heading (the short way round) */
+export const aim = (i, deg) => crank(i, apart(deg, RABBITS[i].raw));
+/* where a rabbit looks; near its goal, it clicks into place */
+function point(i, deg) {
+  const r = RABBITS[i],
+    was = r.on;
   r.raw = ((deg % 360) + 360) % 360;
   const off = apart(r.raw, r.goal);
   r.on = Math.abs(off) < 90 && (Math.abs(Math.sin(off * rad)) * r.far < REACH || Math.abs(off) < CATCH);
@@ -319,14 +365,13 @@ export function aim(i, deg) {
     if (r.on) knock(1.6, 260);
     r.hit = r.on ? 1 : 0; // a flash where it enters
   }
-  vaultPanel.update();
 }
 /* something heavy falls into place: the whole cube feels it */
 const knock = (px, ms) => !ROLL.active && tween(ms, t => !ROLL.active && sinkCube(t < 1 ? px * Math.sin(t * 14) * (1 - t) : 0));
 const linked = () => RABBITS.filter(r => r.on).length;
 /* what the tower's display says while the face is up */
 export const vaultHint = () =>
-  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
+  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : VAULT.slip && performance.now() - VAULT.slip < 9000 ? "THAT KNOB DRAGS ANOTHER DISC" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
 
 /* ---------------- the prism ---------------- */
 function buildPrism() {
