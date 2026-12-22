@@ -208,19 +208,20 @@
 /* ---------------- the clockwork ---------------- */
 .mv-sheet {
   position: absolute;
-  --mt: #e9b765;
-  --me: #7c4f2a;
-  --ml: #fff0c4;
+  --mt: #8d92bd;
+  --me: #363b70;
+  --ml: #c9cdea;
 }
-.mv-sheet.steel {
-  --mt: #b9c0ea;
-  --me: #464c8c;
-  --ml: #f4f6ff;
+/* metals of one family: pewter, steel, gunmetal */
+.mv-sheet.gold {
+  --mt: #a39fb4;
+  --me: #454468;
+  --ml: #dcd8e4;
 }
-.mv-sheet.rose {
-  --mt: #d9897a;
-  --me: #6e3450;
-  --ml: #ffd6c8;
+.mv-sheet.dark {
+  --mt: #565c98;
+  --me: #20245a;
+  --ml: #8f96cf;
 }
 .mv-sheet.hue {
   --mt: color-mix(in srgb, var(--c) 26%, #23286a);
@@ -246,6 +247,11 @@
   stroke-width: 0.9;
   opacity: 0.8;
 }
+.mv-pit {
+  fill: #3a3f78;
+  stroke: #6a70ac;
+  stroke-width: 0.8;
+}
 .mv-frame {
   fill: none;
   stroke: #2a2f72;
@@ -256,26 +262,47 @@
 }
 .mv-spring {
   fill: none;
-  stroke: #7fb0ff;
+  stroke: #7f8fd0;
   stroke-width: 0.9;
 }
 .mv-chaton {
-  --cs0: #7c4f2a;
-  --cs1: #e9b765;
-  --cs2: #fff0c4;
-  --ct: #f3cd86;
+  --cs0: #363b70;
+  --cs1: #8d92bd;
+  --cs2: #dcdff4;
+  --ct: #b4b9de;
 }
 .mv-ruby {
-  --cs0: #6a0a38;
-  --cs1: #d01f64;
-  --cs2: #ff7aa8;
-  --ct: #ff3f83;
+  --cs0: #3c1440;
+  --cs1: #7c2f68;
+  --cs2: #b0608e;
+  --ct: #a1487e;
+}
+.mv-link {
+  --t: #a9aed4;
+  --sd: #3a3f74;
+  --sl: #7c82b4;
+}
+.mv-link.in {
+  --t: #737ab2;
+  --sd: #262b62;
+  --sl: #4c5290;
+}
+.mv-rod {
+  --t: #b4b9de;
+  --sd: #454b86;
+  --sl: #858bbf;
+}
+.mv-eye {
+  --cs0: #363b70;
+  --cs1: #7a80b4;
+  --cs2: #c3c8ea;
+  --ct: #9298c8;
 }
 .mv-screw {
-  --cs0: #7c4f2a;
-  --cs1: #d9a24f;
-  --cs2: #ffe9b0;
-  --ct: #ffdf9a;
+  --cs0: #454468;
+  --cs1: #8f8ba6;
+  --cs2: #dcd8e4;
+  --ct: #c4c0d0;
 }
 
 /* ---------------- the knobs ---------------- */
