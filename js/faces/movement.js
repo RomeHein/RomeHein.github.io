@@ -1,6 +1,6 @@
 /* =====================================================================
    MOVEMENT — the clockwork of the safe (vault.js). From each knob, a train
-   of gears goes to one of the lock's discs; another follows the face's edge
+   of gears goes to one of the lock's discs; another runs under the plate
    to the knob it drags. All of them mesh: a gear's angle comes from the one
    before it, tooth in gap. The teeth are 1.5 px of radius each.
    ===================================================================== */
@@ -28,8 +28,8 @@ const KNOB_TEETH = 24,
   RING_TEETH = 30; // the ring under a knob that another one drags
 /* the lock's discs, one on the other: teeth, radius, the height of its underside */
 export const DISCS = [104, 88, 72, 56].map((n, i) => ({ n, R: n * M, z: 7 + 3 * i }));
-const LOW = 0.5, // the heights of the two levels along the edge
-  HIGH = 4;
+const LOW = 0.5, // the height of a knob's ring
+  HIGH = 4; // …and of its gear
 /* a point of the first corner, `i` quarter turns further */
 const corner = ([x, y], i) => {
   let a = x - C,
@@ -129,27 +129,32 @@ export function discTrain(g, i) {
     turn: a => list.forEach(p => turnTo(p, a)),
   };
 }
-/* from the gear of knob `i` to the ring under the next one, which turns half as fast */
+/* From the gear of knob `i` to the ring under the next one, which turns half as fast. The train runs under the plate: all
+   that shows of it is the gear in the middle, small, through a window, and the ring */
 export function edgeTrain(g, i, knob, hue) {
-  const list = [];
-  let last = knob;
+  let last = knob,
+    seen = null;
   EDGE.forEach(([teeth, ...at], j) => {
-    const p = mesh(last, teeth, ...corner(at, i)),
-      z = j <= HALVES ? HIGH : LOW;
-    p.spin = gear(g, p.x, p.y, z, teeth, j === HALVES ? "gold" : j % 2 ? "rose" : "gold");
-    if (j === HALVES) gear(p.spin, 0, 0, LOW, SMALL, "steel", { full: true });
-    p.spin.style.setProperty("--c", hue);
-    jewel(g, p.x, p.y, z + 3);
-    list.push(p);
+    const p = mesh(last, teeth, ...corner(at, i));
+    if (j === HALVES) seen = p;
     last = j === HALVES ? { ...p, n: SMALL } : p;
   });
+  seen.spin = gear(g, seen.x, seen.y, 0.3, 10, "hue", { h: 1 });
+  const c = 21,
+    frame = mkG(g, seen.x, seen.y);
+  for (const z of [0.8, 1.6, 2.4, 3.2]) {
+    const s = div("mv-sheet", frame, { left: -c, top: -c, width: 2 * c, height: 2 * c, transform: `translateZ(${z}px)` }, "svg");
+    s.setAttribute("viewBox", `0 0 ${2 * c} ${2 * c}`);
+    s.innerHTML = `<circle class="mv-frame${z > 3 ? " up" : ""}" cx="${c}" cy="${c}" r="19"/>`;
+  }
   const [x, y] = KNOB_AT[(i + 1) % 4],
     ring = mesh(last, RING_TEETH, x, y);
   ring.spin = gear(g, x, y, LOW, RING_TEETH, "hue", { full: true });
-  ring.spin.style.setProperty("--c", hue);
-  list.push(ring);
-  return a => list.forEach(p => turnTo(p, a));
+  for (const p of [seen, ring]) p.spin.style.setProperty("--c", hue);
+  return a => (turnTo(seen, a), turnTo(ring, a));
 }
+/* where the windows are, in the plate */
+export const windowAt = i => corner(EDGE[HALVES].slice(1), i);
 
 /* ---------------- the balance ---------------- */
 /* it swings while the face is up: a rim, its hairspring, and the cock that holds it */

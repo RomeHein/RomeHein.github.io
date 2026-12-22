@@ -26,7 +26,7 @@ import { ROLL, sinkCube } from "../orientation.js";
 import { vaultPanel } from "../panel.js";
 import { RABBITS, muzzle, rabbitBurst, rabbitDraw, rabbitGlow, rabbitShow, rabbitTurn } from "./rabbits.js";
 import { mkG } from "./kit.js";
-import { DISCS, KNOB_AT, balance, discTrain, edgeTrain, gear } from "./movement.js";
+import { DISCS, KNOB_AT, balance, discTrain, edgeTrain, gear, windowAt } from "./movement.js";
 
 const C = 280, // the door's middle
   LENS = { z: 33, r: 16 }, // the lens, over it
@@ -78,6 +78,7 @@ export function buildVault() {
     `<rect class="vt-edge" x="5" y="5" width="550" height="550" rx="7"/><rect class="vt-panel" x="12" y="12" width="536" height="536" rx="5"/>` +
     [222, 240, 258].map(r => `<circle class="vt-wave" cx="280" cy="280" r="${r}"/>`).join("") +
     KNOB_AT.map(([x, y]) => `<circle class="vt-sink" cx="${x}" cy="${y}" r="50"/>`).join("") +
+    NEXT.map((n, i) => (n === null ? "" : `<circle class="vt-gap" cx="${windowAt(i)[0]}" cy="${windowAt(i)[1]}" r="19"/>`)).join("") +
     [[20, 20], [540, 20], [540, 540], [20, 540]].map(([x, y]) => `<circle class="vt-screw" cx="${x}" cy="${y}" r="4.6"/><path class="vt-cut" d="M${x - 3} ${y - 3}l6 6"/>`).join("") +
     `<circle class="vt-gap" cx="280" cy="280" r="209"/>` +
     ring(202, 60, (x, y) => `<circle class="vt-rivet" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5"/>`);

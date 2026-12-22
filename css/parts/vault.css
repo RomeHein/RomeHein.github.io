@@ -223,9 +223,9 @@
   --ml: #ffd6c8;
 }
 .mv-sheet.hue {
-  --mt: color-mix(in srgb, var(--c) 48%, #2a2f72);
-  --me: color-mix(in srgb, var(--c) 24%, #101340);
-  --ml: var(--c);
+  --mt: color-mix(in srgb, var(--c) 26%, #23286a);
+  --me: color-mix(in srgb, var(--c) 10%, #101340);
+  --ml: color-mix(in srgb, var(--c) 60%, #23286a);
 }
 .mv-sheet.disc {
   --mt: #3b4189;
@@ -245,6 +245,14 @@
   stroke: var(--ml);
   stroke-width: 0.9;
   opacity: 0.8;
+}
+.mv-frame {
+  fill: none;
+  stroke: #2a2f72;
+  stroke-width: 3;
+}
+.mv-frame.up {
+  stroke: #8088d0;
 }
 .mv-spring {
   fill: none;

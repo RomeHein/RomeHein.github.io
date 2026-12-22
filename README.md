@@ -57,8 +57,8 @@ The cube's last face (`js/faces/vault.js`) opens when "HAL" is typed on the boar
 won (`secretFound()`, `js/board.js`). Four of the columns around the cube have a seat soldered to their traces
 (`js/background.js`): when a game is won and its blackout is over, its rabbit pops out there (`js/faces/rabbits.js`). It
 stands unlit until the safe's face is up. Each knob of the safe turns a rabbit and, through a train of
-gears, a disc of the lock: `settle()` moves them all from one number, the rabbit's heading. A second train goes from a knob
-to the next one (`NEXT`: maker, web, AI, mobile) and drags it along at half its speed, and so on down the chain, so they
+gears, a disc of the lock: `settle()` moves them all from one number, the rabbit's heading. A second train goes under the plate from a
+knob to the next one (`NEXT`: maker, web, AI, mobile) and drags it along at half its speed, and so on down the chain, so they
 have to be set in that order. The gears are in `js/faces/movement.js`: they really mesh, each angle coming from the gear
 before it, so moving an arbor means keeping its distance to its neighbours (the sum of their radii, 1.5 px a tooth).
 The web and AI games do not exist yet: their rabbits are stand-ins, the maker's in other colours. To try the safe
