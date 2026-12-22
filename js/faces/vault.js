@@ -9,13 +9,14 @@
    through a train of gears (movement.js), one of the four discs of the lock:
    when its rabbit aims at the prism that has come out of the tower's top,
    the disc's gate faces the key. The prism joins the lasers that reach it
-   into a white beam, sent to the lens in the middle of the door.
+   into a white beam, sent to the ruby in the middle of the door (gem.js).
    Under the plate, each knob is linked to the next one of a chain and
    drags it along, at half its speed, and so on: they have to be set in the
-   right order, another one at each visit. With all four, the gates make one straight channel: the light frees
-   the key, which slides in and holds the discs together; discs and wheel
-   turn as one, the whole clockwork with them, and half of the bolts draw
-   back.
+   right order, another one at each visit. With all four, the gates make one
+   straight channel. The light charges the ruby and the lasers go out: the key
+   slides in, discs and wheel turn as one, the whole clockwork with them, and
+   half of the bolts draw back. The mechanisms then swing out of the way, and
+   the discs rise into a pyramid, a level each, the ruby over it (stand()).
    ===================================================================== */
 import { box, capture, cyl, div, eio, eout, hurry, reduce, toWorld, tween, view } from "../core.js";
 import { faces, towerTop } from "../scene.js";
@@ -27,9 +28,13 @@ import { vaultPanel } from "../panel.js";
 import { RABBITS, muzzle, rabbitBurst, rabbitDraw, rabbitGlow, rabbitShow, rabbitTurn } from "./rabbits.js";
 import { mkG } from "./kit.js";
 import { DISCS, KNOB_AT, balance, discTrain, gear, ring } from "./movement.js";
+import { gem, gemSpin } from "./gem.js";
 
 const C = 280, // the door's middle
-  LENS = { z: 33, r: 16 }, // the lens, over it
+  GEM = 41, // the ruby's height over it, in its claws
+  LEVEL = 32, // how high each level of the pyramid is
+  HOVER = 24, // how far the ruby then leaves its claws
+  SWING = [-4, -58, 18, 36], // how far each mechanism swings about its knob, to clear the discs (deg)
   /* The prism, on the tower's top: a column of glass on a triangle, one edge towards the door. The lasers go in by the two
      sides next to that edge, meet in the middle and leave by it as one.
      x, y: its middle; z: the height of the light in it; r: from the middle to an edge; lo, hi: its two ends */
@@ -65,7 +70,11 @@ export const VAULT = {
   busy: false, // the light is opening one
   prism: 0, // how far the prism is out, 0…1
   beam: 0, // how far the white beam has gone, 0…1
-  heat: 0, // the lens taking it, 0…1
+  tail: 0, // how far its end has followed, once the lasers are out
+  heat: 0, // the ruby taking it, 0…1
+  shine: 0, // the ruby's own light, while the face is up
+  loose: false, // the discs are free to rise
+  tall: 0, // how far they have risen, 0…1
   flash: 0,
   slam: 0, // when the key got home
   turned: 0, // how far the open lock has turned, with all the gears (deg)
@@ -88,7 +97,7 @@ const inPrism = (u, v, z) => onTower(PRISM.x + u, PRISM.y + v, z),
   FOOT = [[0, 1], [0.866, -0.5], [-0.866, -0.5]].map(p => p.map(v => v * PRISM.r)),
   CORE = inPrism(0, 0, PRISM.z),
   EXIT = inPrism(...FOOT[0], PRISM.z),
-  EYE = onDoor(C, C, LENS.z);
+  EYE = onDoor(C, C, GEM);
 
 /* ---------------- the door ---------------- */
 const around = (r, n, f) => Array.from({ length: n }, (_, i) => f(C + r * Math.cos((i * 2 * Math.PI) / n), C + r * Math.sin((i * 2 * Math.PI) / n), i)).join("");
@@ -120,26 +129,42 @@ export function buildVault() {
   cyl(g, C, C, 330, 6, "vt-door", 0.6);
   // the lock: the discs, the key in its bed, then the wheel
   parts.pack = mkG(g, C, C);
-  parts.discs = DISCS.map((d, i) => disc(parts.pack, d, RABBITS[i], i));
-  const inner = cyl(parts.pack, 0, 0, 134, 4, "vt-ring in", 16);
+  // (each on its level: what rises with it, and the wall under it, which waits inside the cube)
+  parts.levels = DISCS.map(() => mkG(parts.pack));
+  parts.walls = DISCS.map(({ R, z }, i) => {
+    const w = mkG(parts.levels[i]);
+    w.style.setProperty("--c", RABBITS[i].color);
+    cyl(w, 0, 0, 2 * R - 5, LEVEL + 0.5, "vt-wall", z - LEVEL - 0.5);
+    cyl(w, 0, 0, 2 * R - 2, 2.4, "vt-neon", z - LEVEL + 1.5);
+    w.style.visibility = "hidden";
+    return w;
+  });
+  parts.discs = DISCS.map((d, i) => disc(parts.levels[i], d, RABBITS[i], i));
+  const inner = cyl(parts.levels[3], 0, 0, 134, 4, "vt-ring in", 16);
   svgOn(inner.t, 134).innerHTML =
     `<circle class="vt-groove" cx="67" cy="67" r="63"/>` + Array.from({ length: 36 }, (_, i) => `<path class="vt-tick" d="M67 6v5" transform="rotate(${i * 10} 67 67)"/>`).join("");
   box(g, C - 12, 14, 24, 104, 7, "vt-bed", 0);
   for (const x of [-12, 8.5]) box(g, C + x, 17, 3.5, 101, 4, "vt-rail", 7);
   box(g, C - 12, 14, 24, 4, 9, "vt-rail", 7);
-  parts.key = mkG(mkG(parts.pack, 0, 0, `rotateZ(${GATE}deg)`), 0, 0, `translateX(${AWAY}px)`);
-  for (const { R, z } of DISCS) box(parts.key, R - 23, -5, 24, 10, 22 - z - 3.6, "vt-key", z + 3.6);
-  parts.wheel = mkG(g, C, C);
+  // (the key is in four pieces, one for each disc)
+  parts.key = DISCS.map(({ R, z }, i) => {
+    const k = mkG(mkG(parts.levels[i], 0, 0, `rotateZ(${GATE}deg)`), 0, 0, `translateX(${AWAY}px)`);
+    box(k, R - 23, -5, 24, 10, 22 - z - 3.6, "vt-key", z + 3.6);
+    return k;
+  });
+  parts.top = mkG(g, C, C);
+  parts.wheel = mkG(parts.top);
   for (let i = 0; i < 5; i++) {
     const s = mkG(parts.wheel, 0, 0, `rotateZ(${i * 72 + 18}deg)`);
     box(s, 20, -3.5, 33, 7, 3.5, "vt-spoke", 21.5);
     cyl(s, 53, 0, 15, 7, "vt-grip", 20.5);
   }
   cyl(parts.wheel, 0, 0, 54, 6.5, "vt-hub", 20.5);
-  cyl(g, C, C, 43, 3.5, "vt-bezel", 27);
-  const lens = cyl(g, C, C, 34, 1.6, "vt-lens", 30.5);
-  parts.lens = lens.r;
-  div("vt-iris", lens.t);
+  cyl(parts.wheel, 0, 0, 43, 3.5, "vt-bezel", 27);
+  for (let i = 0; i < 5; i++) box(mkG(parts.wheel, 0, 0, `rotateZ(${i * 72 + 18}deg)`), 18.5, -2.2, 4.5, 4.4, 9, "vt-claw", 29);
+  parts.stone = mkG(parts.top, 0, 0, `translateZ(${GEM}px)`);
+  parts.gem = gem(parts.stone);
+  parts.gem(gemSpin(0), 0);
   parts.balance = balance(g);
 
   RABBITS.forEach((r, i) => {
@@ -194,11 +219,13 @@ function knob(g, r, i) {
   cyl(turn, 0, 0, 56, 1.6, "vt-band", 7);
   for (let k = 0; k < 24; k++) box(mkG(turn, 0, 0, `rotateZ(${k * 15}deg)`), 21, -1.7, 3.4, 3.4, 8, "vt-knurl", 8.6);
   const cap = cyl(turn, 0, 0, 45, KNOB_TOP - 8.6, "vt-knob", 8.6),
-    train = discTrain(g, i);
+    // its mechanism, which can swing about it
+    arm = mkG(g, x, y),
+    train = discTrain(mkG(arm, -x, -y), i);
   div("vt-mark", cap.t);
   div("vt-icon", cap.t).innerHTML = ICONS[r.icon];
   // pos, v: where the mechanism is (as its rabbit's heading) and how fast it goes; link: when its laser reached the prism
-  const k = { r, el: w, turn, train, hold: null, pos: r.start, v: 0, link: 0 };
+  const k = { r, el: w, turn, arm, train, hold: null, pos: r.start, v: 0, link: 0 };
   VAULT.knobs.push(k);
   div("vt-hit", w); // the gear under it can be taken too
   w.classList.add("vt-k");
@@ -369,25 +396,25 @@ export async function vaultOpen() {
   since = 0;
   vaultPanel.update();
   hurry(2500);
-  await tween(1100, t => my === run && setPrism(Math.max(VAULT.prism, t)), eio);
+  tween(700, t => my === run && (VAULT.shine = Math.max(VAULT.shine, t)));
+  // (once the first lock is open, the light has done its work)
+  if (VAULT.step) stand();
+  else await tween(1100, t => my === run && setPrism(Math.max(VAULT.prism, t)), eio);
   for (const r of RABBITS) {
     if (my !== run) return;
     if (!r.won) continue;
     if (!r.up) rabbitShow(r, stay);
-    rabbitGlow(r, true).then(() => my === run && tween(500, t => my === run && (r.lit = t), eout));
+    rabbitGlow(r, true).then(() => my === run && !VAULT.step && tween(500, t => my === run && (r.lit = t), eout));
     await wait(260);
-  }
-  if (my === run && VAULT.step) {
-    await tween(500, t => my === run && (VAULT.beam = t));
-    if (my === run) VAULT.heat = 1;
   }
 }
 export function vaultClose() {
   if (!VAULT.open) return;
   const my = ++run,
     lit = RABBITS.map(r => r.lit),
-    { prism, beam, heat } = VAULT;
+    { prism, beam, heat, shine } = VAULT;
   VAULT.open = false;
+  stand();
   VAULT.knobs.forEach(k => (k.hold = null));
   RABBITS.forEach(r => rabbitGlow(r, false));
   tween(260, t => {
@@ -395,6 +422,7 @@ export function vaultClose() {
     RABBITS.forEach((r, i) => (r.lit = lit[i] * (1 - t)));
     VAULT.beam = beam * (1 - t);
     VAULT.heat = heat * (1 - t);
+    VAULT.shine = shine * (1 - t);
   });
   tween(600, t => my === run && setPrism(prism * (1 - t)), eio);
 }
@@ -414,9 +442,9 @@ async function unlock() {
   const my = ++run,
     going = () => my === run;
   VAULT.busy = true;
-  hurry(6000);
+  hurry(9000);
   await tween(650, t => going() && (VAULT.beam = t), t => t * t);
-  // the light goes down the channel, disc after disc
+  // the light goes down the channel, disc after disc, as the ruby fills up
   parts.discs.forEach((d, i) => setTimeout(() => d.classList.add("hot"), reduce ? 0 : 250 + 230 * (3 - i)));
   await tween(1300, t => going() && (VAULT.heat = t));
   // whatever happens now, the lock is open
@@ -424,12 +452,19 @@ async function unlock() {
   VAULT.busy = false;
   VAULT.flash = 1;
   vaultPanel.update();
-  parts.lens.classList.add("on");
-  wave("#fff6e0", ["bottom", "front", "left"]);
+  wave("#ff5a78", ["bottom", "front", "left"]);
   tween(900, t => (VAULT.flash = 1 - t));
+  // the lasers go out, the ruby takes what is left of the beam, and the prism goes home
+  tween(260, t => going() && RABBITS.forEach(r => (r.lit = Math.min(r.lit, 1 - t))));
+  tween(420, t => going() && (VAULT.tail = t), t => t * t).then(() => {
+    VAULT.beam = VAULT.tail = 0;
+    if (going()) tween(900, t => going() && setPrism(1 - t), eio);
+  });
+  tween(2600, t => going() && (VAULT.heat = 1 - t), eout);
   // the key slides home…
-  await wait(350);
-  await tween(620, t => (parts.key.style.transform = `translateX(${(AWAY * (1 - t)).toFixed(1)}px)`), t => t * t * t);
+  await wait(450);
+  const slide = x => parts.key.forEach(k => (k.style.transform = `translateX(${x.toFixed(1)}px)`));
+  await tween(620, t => slide(AWAY * (1 - t)), t => t * t * t);
   knock(4, 380);
   VAULT.slam = performance.now();
   await wait(320);
@@ -447,6 +482,39 @@ async function unlock() {
   });
   await wait(1450);
   knock(5, 420);
+  // the mechanisms let go of the discs: up, aside, and down again
+  await tween(1000, t => VAULT.knobs.forEach((k, i) => (k.arm.style.transform = `translateZ(${(13 * Math.sin(Math.PI * t)).toFixed(2)}px) rotateZ(${(SWING[i] * t).toFixed(2)}deg)`)), eio);
+  VAULT.loose = true;
+  stand();
+}
+/* the pyramid: up while the face is, flat again when the cube turns away */
+let standing = null;
+function stand() {
+  if (!VAULT.loose) return;
+  const from = VAULT.tall,
+    to = VAULT.open ? 1 : 0;
+  standing?.stop();
+  hurry(2600);
+  standing = tween(to ? 2300 : 520, t => {
+    VAULT.tall = from + (to - from) * t;
+    lift(performance.now());
+  }, eio);
+  standing.then(done => done && to && knock(3, 380));
+}
+/* its levels, the top one first */
+function lift(now) {
+  let up = 0;
+  DISCS.forEach((_, i) => {
+    const t = Math.max(0, Math.min(1, VAULT.tall * 1.9 - 0.3 * (3 - i)));
+    up += LEVEL * t * t * (3 - 2 * t);
+    parts.levels[i].style.transform = `translateZ(${up.toFixed(2)}px)`;
+    parts.walls[i].style.visibility = VAULT.tall > 0 ? "" : "hidden";
+    parts.discs[i].classList.toggle("up", VAULT.tall > 0.5);
+  });
+  parts.top.style.transform = `translateZ(${up.toFixed(2)}px)`;
+  const float = reduce ? 0 : 2.5 * Math.sin(now / 620) * VAULT.tall;
+  high = up + GEM + HOVER * VAULT.tall + float;
+  parts.stone.style.transform = `translateZ(${(GEM + HOVER * VAULT.tall + float).toFixed(2)}px)`;
 }
 
 /* ---------------- each frame ---------------- */
@@ -498,14 +566,46 @@ function sparks([x, y], t, rgb, n, v) {
     pen.line(...s(t), ...s(Math.max(0, t - 0.07)), 1.3, [...rgb.map(c => 255 - (255 - c) * 0.5), 1 - t], 3);
   }
 }
+/* where the ruby is over the door, and there on screen */
+let high = GEM; // (lift())
+const eye = () => onDoor(C, C, high);
+/* its halo, and a star where a facet catches the light */
+function shine(now) {
+  const [x, y] = eye(),
+    q = VAULT.shine,
+    h = VAULT.heat;
+  // (around it, not over it: its facets stay sharp)
+  pen.disc(x, y, 52 + 18 * VAULT.tall + 30 * h, [255, 50, 84, 0.3 * h * q], [255, 30, 70, 0], [255, 40, 76, (0.26 + 0.12 * VAULT.tall + 0.3 * h) * q], 0.45);
+  if (h > 0) pen.disc(x, y, 20 + 26 * h, [...WHITE, 0.8 * h * q], [255, 150, 160, 0]);
+  if (reduce) return;
+  for (let i = 0; i < 2; i++) {
+    const t = (now / 1700 + i * 0.55) % 1,
+      turn = Math.floor(now / 1700 + i * 0.55) + i * 3,
+      k = Math.max(0, Math.sin(t * Math.PI * 2.2)) * (t < 0.46) * q,
+      a = turn * 2.4,
+      sx = x + 13 * Math.cos(a),
+      sy = y - 6 + 7 * Math.sin(a),
+      l = 11 * k;
+    if (k <= 0) continue;
+    for (const [dx, dy] of [[l, 0], [0, l]]) {
+      pen.line(sx - dx, sy - dy, sx + dx, sy + dy, 1.2, [255, 255, 255, 0.9 * k], 3);
+      pen.glow(sx - dx / 2, sy - dy / 2, sx + dx / 2, sy + dy / 2, 2, 2, [255, 190, 205, 0.7 * k]);
+    }
+    pen.disc(sx, sy, 5 * k + 1, [255, 255, 255, k], [255, 255, 255, 0]);
+  }
+}
 let then = 0;
 function tick(now) {
   if (VAULT.open) settle(Math.min(0.034, (now - then) / 1000));
   then = now;
-  if (VAULT.open) parts.balance(now);
+  if (VAULT.open) {
+    parts.balance(now);
+    parts.gem(gemSpin(now), VAULT.heat);
+  }
+  if (VAULT.tall > 0) lift(now);
   rabbitDraw(now, VAULT.open);
   const popping = RABBITS.some(r => r.burst !== null),
-    idle = !VAULT.open && VAULT.prism <= 0 && !popping && RABBITS.every(r => !r.lit);
+    idle = !VAULT.open && VAULT.prism <= 0 && VAULT.shine <= 0 && !popping && RABBITS.every(r => !r.lit);
   if (idle && !pen.was) return;
   pen.clear();
   if (!idle) {
@@ -528,18 +628,17 @@ function tick(now) {
     pen.add = true;
     if (VAULT.beam > 0) {
       // from the middle of the glass to its edge, then on to the door
-      const to = EXIT.map((v, j) => v + (EYE[j] - v) * VAULT.beam);
-      beam(CORE, EXIT, WHITE, 1, now, 9);
-      beam(EXIT, to, WHITE, 1, now, 9);
-      pen.glow(...EXIT, ...to, 9, 5, [...WHITE, 0.4]);
-      pen.disc(...EXIT, 9, [...WHITE, 0.8], [...WHITE, 0]);
+      const way = q => EXIT.map((v, j) => v + (EYE[j] - v) * q),
+        to = way(VAULT.beam),
+        from = way(VAULT.tail);
+      if (!VAULT.tail) beam(CORE, EXIT, WHITE, 1, now, 9);
+      beam(from, to, WHITE, 1, now, 9);
+      pen.glow(...from, ...to, 9, 5, [...WHITE, 0.4]);
+      pen.disc(...from, 9, [...WHITE, 0.8], [...WHITE, 0]);
       pen.disc(...to, 16, [...WHITE, 0.9], [...WHITE, 0]);
     }
-    if (VAULT.heat > 0) {
-      const q = VAULT.heat * (reduce ? 1 : 0.94 + 0.06 * Math.sin(now / 60));
-      pen.disc(...EYE, 26 + 34 * q, [...WHITE, 0.75 * q], [255, 220, 160, 0]);
-    }
-    if (VAULT.flash > 0) pen.disc(...EYE, 80 + 330 * (1 - VAULT.flash), [...WHITE, 0.75 * VAULT.flash], [255, 220, 160, 0]);
+    if (VAULT.shine > 0) shine(now);
+    if (VAULT.flash > 0) pen.disc(...eye(), 80 + 330 * (1 - VAULT.flash), [255, 235, 235, 0.75 * VAULT.flash], [255, 60, 90, 0]);
   }
   pen.send();
   // the four of them, held for a moment

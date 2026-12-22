@@ -84,9 +84,10 @@ export const vaultPanel = {
     const lock = VAULT.step ? "lock 1 open" : "locked";
     if ($("#pState").textContent !== lock) $("#pState").textContent = lock;
     const say = VAULT.step
-      ? "The first lock is open: the key is in, the discs have turned as one and half of the bolts are back. The wheel still holds."
+      ? "The first lock is open. The ruby has taken the light of the four lasers, and the discs of the lock rise into a pyramid, a level each."
       : "Four rabbits, one light. Each knob turns a rabbit and a disc of the lock. When its laser hits the prism, next to the social buttons, the disc's gate faces the key. But some knobs drag others along.";
     if ($("#vtSay").textContent !== say) $("#vtSay").textContent = say; // (read aloud when it changes)
+    pBody.querySelector(".vt-more").hidden = !!VAULT.step; // (nothing left to turn)
     this.rows.forEach(({ row, range, state }, i) => {
       const r = RABBITS[i];
       row.classList.toggle("on", r.on);

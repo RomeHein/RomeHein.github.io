@@ -185,24 +185,39 @@
 .vt-hub .cyl-top {
   box-shadow: inset 0 0 0 2px #dfe3ff;
 }
-/* the lens: it watches, in red, until the light opens it */
-.vt-lens {
-  --cs0: #1a0610;
-  --cs1: #3a0c1c;
-  --cs2: #6a1c30;
-  --ct: #14040c;
+/* the ruby, in its claws */
+.vt-claw {
+  --t: #eef0ff;
+  --sd: #5f66a4;
+  --sl: #b4bbe6;
 }
-.vt-iris {
+.gm-sheet {
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff2b8 0 6%, #ff5a3c 16%, #d3122a 34%, #5e0416 62%, #17030b 84%);
-  box-shadow: 0 0 16px 3px rgba(255, 40, 50, 0.55);
-  transition: background 0.8s, box-shadow 0.8s;
 }
-.vt-lens.on .vt-iris {
-  background: radial-gradient(circle, #ffffff 0 22%, #fff0c8 40%, #ffcf7a 66%, #6a4a20 90%);
-  box-shadow: 0 0 22px 6px rgba(255, 226, 170, 0.7);
+.gm-deep {
+  fill: #6e0322;
+  stroke: #ff8ba0;
+  stroke-width: 0.7;
+}
+.gm-red {
+  fill: #ff1f48;
+}
+.gm-white {
+  fill: #ffe9ee;
+}
+/* the pyramid: the wall of a level, a line of its rabbit's light at its foot */
+.vt-wall {
+  --cs0: #151845;
+  --cs1: #333990;
+  --cs2: #6068bc;
+}
+.vt-neon {
+  --cs0: color-mix(in srgb, var(--c) 60%, #0c0e30);
+  --cs1: var(--c);
+  --cs2: color-mix(in srgb, var(--c) 60%, #ffffff);
+}
+.up .vt-hue {
+  opacity: 1;
 }
 
 /* ---------------- the clockwork ---------------- */

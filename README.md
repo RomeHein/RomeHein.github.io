@@ -61,6 +61,10 @@ its own (gears, a chain, a planetary set, coupling rods), a disc of the lock: `s
 linked to the next one of a chain and drags it along at half its speed, and so on down the chain, so they have to be set
 in that order. It is drawn at each visit (`shuffled()`), and `VAULT.chain` tells it. The gears are in `js/faces/movement.js`: they really mesh, each angle coming from the gear
 before it, so moving an arbor means keeping its distance to its neighbours (the sum of their radii, 1.5 px a tooth).
+With the
+four lasers in, `unlock()` charges the ruby (`js/faces/gem.js`), puts them out and opens the lock; then `stand()` raises the
+discs into a pyramid (`VAULT.tall`, 0 to 1), and lays it flat again whenever the cube turns away. `SWING` moves the
+mechanisms out of its way: they have to stay clear of the largest disc.
 The web and AI games do not exist yet: their rabbits are stand-ins, the maker's in other colours. To try the safe
 before then, add `?safe` to the address: it counts the four games as won, one after the other, then goes there.
 
