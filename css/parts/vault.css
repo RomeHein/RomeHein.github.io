@@ -30,39 +30,37 @@
   stroke-width: 3;
 }
 .vt-panel {
-  fill: #21266a;
+  fill: #1d2260;
   stroke: #3c43a0;
   stroke-width: 1.5;
+}
+.vt-wave {
+  fill: none;
+  stroke: #262c74;
+  stroke-width: 9;
+}
+.vt-sink {
+  fill: #101340;
+  stroke: #4a52b4;
+  stroke-width: 1.5;
+}
+.vt-cut {
+  fill: none;
+  stroke: #6b73d0;
+  stroke-width: 1.4;
+}
+.vt-lip {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2.4;
 }
 .vt-screw {
   fill: #12153f;
   stroke: #525ab8;
   stroke-width: 1.4;
 }
-.vt-line {
-  fill: none;
-  stroke: #4a52b4;
-  stroke-width: 2.6;
-}
-/* the shadow around the collar */
-.vt-pool {
-  position: absolute;
-  left: 30px;
-  top: 30px;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(4, 5, 34, 0.9) 0 92%, transparent 100%);
-  --k: 0.5;
-}
 
 /* ---------------- the door ---------------- */
-.vt-collar {
-  --cs0: #14173f;
-  --cs1: #3a3f86;
-  --cs2: #5a5fae;
-  --ct: #2a2f78;
-}
 .vt-gap {
   fill: #060722;
   stroke: #4d54ae;
@@ -93,31 +91,10 @@
   --cs2: #c5caee;
   --ct: #7d85bd;
 }
-.vt-brushed {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 20deg,
-    #5a619e 0deg,
-    #a3abdc 35deg,
-    #646ba8 80deg,
-    #535a98 130deg,
-    #8890c8 175deg,
-    #b4bbe6 215deg,
-    #666dab 260deg,
-    #4d548f 310deg,
-    #5a619e 360deg
-  );
-}
 .vt-groove {
   fill: none;
   stroke: rgba(16, 18, 62, 0.75);
   stroke-width: 2;
-}
-.vt-txt {
-  fill: #171a4e;
-  font-family: "Share Tech Mono", monospace;
 }
 .vt-ring {
   --cs0: #14173f;
@@ -129,26 +106,11 @@
   background: radial-gradient(circle, #14173f 0 40%, #3d4390 75%, #4d54a4 100%);
 }
 /* the four discs: dark steel, a line of their rabbit's colour under the teeth */
-.vt-disc {
-  --cs0: #14173f;
-  --cs1: #3a407f;
-  --cs2: #6c73b8;
-  --ct: #2f3578;
-}
-.vt-disc .cyl-top {
-  background: conic-gradient(#343a80, #4a5199 12%, #2c3172 30%, #3d4389 50%, #525aa4 62%, #2b3070 82%, #343a80);
-}
 .vt-hue {
   fill: none;
   stroke: var(--c);
   stroke-width: 3;
   opacity: 0.75;
-}
-.vt-num {
-  fill: #c9cffa;
-  font-family: "Share Tech Mono", monospace;
-  font-size: 9.5px;
-  text-anchor: middle;
 }
 .vt-hole {
   fill: #0d0f34;
@@ -157,16 +119,6 @@
 }
 .vt-slot {
   fill: #080a28;
-}
-.vt-tooth {
-  --t: #6a72b4;
-  --sd: #1b1f52;
-  --sl: #4d5398;
-}
-.vt-gate {
-  --t: color-mix(in srgb, var(--c) 70%, #ffffff);
-  --sd: color-mix(in srgb, var(--c) 45%, #14173f);
-  --sl: var(--c);
 }
 .vt-rail {
   --t: #c6ccf2;
@@ -198,42 +150,6 @@
   --t: #f2f4ff;
   --sd: #7e86c0;
   --sl: #c3c9ee;
-}
-/* a shaft, its pinions, its bearing */
-.vt-rod {
-  --cs0: #23274f;
-  --cs1: #7f87c0;
-  --cs2: #e3e7ff;
-  --ct: #8f97cc;
-}
-.vt-spline {
-  --t: var(--c);
-  --sd: var(--c);
-  --sl: var(--c);
-}
-.vt-cog {
-  --t: #d9def8;
-  --sd: #5a619e;
-  --sl: #a9b0e2;
-  --cs0: #3a3f72;
-  --cs1: #9098cc;
-  --cs2: #eef0ff;
-  --ct: #b4bbe6;
-}
-.vt-plate {
-  --t: #ffc877;
-  --sd: #c9802a;
-  --sl: #ffb547;
-}
-.vt-plate.dark {
-  --t: #3a3f86;
-  --sd: #14163c;
-  --sl: #23265e;
-}
-.vt-block {
-  --t: #4d54ae;
-  --sd: #1b1f58;
-  --sl: #5a4aa4;
 }
 .vt-tick {
   fill: none;
@@ -289,11 +205,85 @@
   box-shadow: 0 0 22px 6px rgba(255, 226, 170, 0.7);
 }
 
+/* ---------------- the clockwork ---------------- */
+.mv-sheet {
+  position: absolute;
+  --mt: #e9b765;
+  --me: #7c4f2a;
+  --ml: #fff0c4;
+}
+.mv-sheet.steel {
+  --mt: #b9c0ea;
+  --me: #464c8c;
+  --ml: #f4f6ff;
+}
+.mv-sheet.rose {
+  --mt: #d9897a;
+  --me: #6e3450;
+  --ml: #ffd6c8;
+}
+.mv-sheet.hue {
+  --mt: color-mix(in srgb, var(--c) 48%, #2a2f72);
+  --me: color-mix(in srgb, var(--c) 24%, #101340);
+  --ml: var(--c);
+}
+.mv-sheet.disc {
+  --mt: #3b4189;
+  --me: #171a4c;
+  --ml: #6a72c4;
+}
+.mv-edge {
+  fill: var(--me);
+}
+.mv-top {
+  fill: var(--mt);
+  stroke: var(--ml);
+  stroke-width: 0.6;
+}
+.mv-line {
+  fill: none;
+  stroke: var(--ml);
+  stroke-width: 0.9;
+  opacity: 0.8;
+}
+.mv-spring {
+  fill: none;
+  stroke: #7fb0ff;
+  stroke-width: 0.9;
+}
+.mv-chaton {
+  --cs0: #7c4f2a;
+  --cs1: #e9b765;
+  --cs2: #fff0c4;
+  --ct: #f3cd86;
+}
+.mv-ruby {
+  --cs0: #6a0a38;
+  --cs1: #d01f64;
+  --cs2: #ff7aa8;
+  --ct: #ff3f83;
+}
+.mv-screw {
+  --cs0: #7c4f2a;
+  --cs1: #d9a24f;
+  --cs2: #ffe9b0;
+  --ct: #ffdf9a;
+}
+
 /* ---------------- the knobs ---------------- */
 .vt-k {
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
+}
+.vt-hit {
+  position: absolute;
+  left: -48px;
+  top: -48px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  transform: translateZ(8px);
 }
 .vt-k:active {
   cursor: grabbing;
@@ -303,12 +293,6 @@
   --cs1: #2a2f72;
   --cs2: #4c53a4;
   --ct: #14174a;
-}
-.vt-turret {
-  --cs0: #121540;
-  --cs1: #31378a;
-  --cs2: #6a55b8;
-  --ct: #20245f;
 }
 /* a band of light around it */
 .vt-band {
@@ -320,12 +304,6 @@
   --cs0: color-mix(in srgb, var(--c) 70%, #0c0e30);
   --cs1: var(--c);
   --cs2: color-mix(in srgb, var(--c) 60%, #ffffff);
-}
-.vt-gear {
-  --cs0: #1b1e50;
-  --cs1: #5a61a4;
-  --cs2: #9ba2da;
-  --ct: #3a4088;
 }
 .vt-knurl {
   --t: #4a51a0;

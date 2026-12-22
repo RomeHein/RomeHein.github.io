@@ -24,7 +24,7 @@ const ROBOT = { k: 1.55, nose: [12, 30.5] },
 export const RABBITS = [
   { id: "mobile", topic: 0, start: 74, holo: true, ...HOLO },
   { id: "maker", topic: 3, start: 347, ...ROBOT },
-  { id: "web", topic: 2, start: 134, look: "web", ...ROBOT },
+  { id: "web", topic: 2, start: 182, look: "web", ...ROBOT },
   { id: "ai", topic: 1, start: 127, look: "ai", front: true, ...ROBOT },
 ].map(r => {
   const { color, icon } = TOPICS[r.topic];
