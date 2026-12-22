@@ -1,6 +1,6 @@
 /* =====================================================================
-   COMPARE — the live site and the new build taken through the same steps
-   at the same time, and pictures of both, side by side (live on the left).
+   COMPARE — the first version of the site and this one taken through the same steps
+   at the same time, and pictures of both, side by side (the first on the left).
 
    node compare.mjs key:2 3000 shot:ai key:4 6000 shot:maker
    steps:   a number (ms to wait) · key:X · keydown:X · keyup:X · type:text

@@ -2,11 +2,17 @@
    TOWER — the column left of the cube: WELCOME in nixie tubes on its
    left wall, a 14-segment display on its front, social buttons on top.
    ===================================================================== */
+import { div, box, cyl, outlineOf, reduce, view } from "./core.js";
+import { tower, towerLeft, towerFront, towerTop, overlay } from "./scene.js";
+import { buttonBase, smdR, sot23 } from "./parts.js";
+import { ICONS, pushButton } from "./board.js";
+import { ROLL } from "./orientation.js";
+import { mrHintText } from "./faces/maker-rabbit.js";
+import { vaultHint } from "./faces/vault.js";
+
 /* WELCOME in nixie tubes, each on a bracket jutting out of the tower's left wall */
 const NIXIE = [];
-function buildNixie() {
-  const tower = $("#tower"),
-    wall = $("#towerLeft");
+export function buildNixie() {
   const word = "WELCOME",
     Z = 112; // tubes line up where the name used to be
   [...word].forEach((ch, k) => {
@@ -21,18 +27,17 @@ function buildNixie() {
     const g = div("nx-glyph", plane, { transform: "translateZ(29px)" }); // parallel to the wall: reads upright
     g.innerHTML = `<span class="off">8</span><span class="off">O</span><span class="lit">${ch}</span>`;
     const gl = glass(k, fy, Z);
-    const halo = div("nx-halo", wall, { left: `${Z + 168}px`, top: `${fy}px` });
+    const halo = div("nx-halo", towerLeft, { left: Z + 168, top: fy });
     NIXIE.push({ plane, lit: g.querySelector(".lit"), halo, gl, ch });
   });
-  wall.setAttribute("aria-label", "Welcome");
-  // warm-up, one tube after the other
 }
-function nixieWarmUp() {
+/* warm-up, one tube after the other */
+export function nixieWarmUp() {
   NIXIE.forEach((t, k) =>
     setTimeout(
       () => {
         t.plane.classList.add("warm");
-        t.halo.style.setProperty("--on", 1);
+        t.halo.classList.add("warm");
         t.gl.classList.add("warm");
         flick(t);
       },
@@ -60,45 +65,51 @@ function towerToScreen([x, y, z]) {
     Z = -x * c + z * c; // rotateY(45°)
   return [175 + X, 625 + y * c1 - Z * s1]; // rotateX(−35.264°), keep screen x/y
 }
-let nxOverlay;
 function glass(k, fy, Z) {
-  if (!nxOverlay) {
-    nxOverlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    nxOverlay.setAttribute("class", "nx-overlay");
-    nxOverlay.setAttribute("viewBox", "0 0 1440 900");
-    $("#world").appendChild(nxOverlay);
-  }
   const { r, base, len } = TUBE,
     Lp = (len - r) * 0.8165,
     e = r * 0.5774,
-    id = "g" + k;
+    id = "g" + k,
+    X = (29 - base) * 0.8165; // the glowing cathode, along the axis
   const [sx, sy] = towerToScreen([-168 - base, -700 + fy, Z]); // centre of the tube where the glass meets the socket
   const cap = `M0 ${-r}H${Lp}A${r} ${r} 0 0 1 ${Lp} ${r}H0A${e} ${r} 0 0 1 0 ${-r}Z`;
-  const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-  g.setAttribute("class", "nx-glass");
-  g.setAttribute("transform", `translate(${sx.toFixed(2)} ${sy.toFixed(2)}) rotate(150)`);
-  g.innerHTML = `<defs>
+  const g = div("nx-glass", overlay, { left: sx, top: sy, transform: "rotate(150deg)" });
+  const svg = (cls, html) => {
+    const s = div(cls, g, { left: -30, top: -30, width: 80, height: 60 }, "svg");
+    s.setAttribute("viewBox", "-30 -30 80 60");
+    s.innerHTML = html;
+  };
+  svg(
+    "bloom",
+    `<defs><radialGradient id="${id}b" cx="${X}" cy="0" r="${r * 1.35}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff8a24" stop-opacity=".26"/><stop offset=".5" stop-color="#ff6a10" stop-opacity=".08"/><stop offset="1" stop-color="#ff5a00" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="${X}" cy="0" r="${r * 1.35}" fill="url(#${id}b)"/>`,
+  );
+  svg(
+    "glow",
+    `<defs><radialGradient id="${id}g" cx="${X}" cy="0" r="${r * 0.82}" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff9a3c" stop-opacity=".32"/><stop offset=".45" stop-color="#ff7a1a" stop-opacity=".14"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>
+      <clipPath id="${id}c"><path d="${cap}"/></clipPath></defs>
+    <g clip-path="url(#${id}c)"><rect x="${-r}" y="${-r}" width="${Lp + 2 * r}" height="${2 * r}" fill="url(#${id}g)"/></g>`,
+  );
+  svg(
+    "env",
+    `<defs>
       <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${-r}" x2="0" y2="${r}">
         <stop offset="0" stop-color="rgb(255,236,220)" stop-opacity=".22"/><stop offset=".3" stop-color="rgb(255,200,160)" stop-opacity=".06"/>
         <stop offset=".62" stop-color="rgb(255,180,130)" stop-opacity=".05"/><stop offset=".9" stop-color="rgb(255,226,205)" stop-opacity=".2"/>
         <stop offset="1" stop-color="rgb(255,255,255)" stop-opacity=".08"/></linearGradient>
-      <radialGradient id="${id}g" cx="${(29 - base) * 0.8165}" cy="0" r="${r * 0.82}" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#ff9a3c" stop-opacity=".32"/><stop offset=".45" stop-color="#ff7a1a" stop-opacity=".14"/><stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>
-      <radialGradient id="${id}b" cx="${(29 - base) * 0.8165}" cy="0" r="${r * 1.35}" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#ff8a24" stop-opacity=".26"/><stop offset=".5" stop-color="#ff6a10" stop-opacity=".08"/><stop offset="1" stop-color="#ff5a00" stop-opacity="0"/></radialGradient>
       <clipPath id="${id}c"><path d="${cap}"/></clipPath></defs>
-    <circle class="bloom" cx="${(29 - base) * 0.8165}" cy="0" r="${r * 1.35}" fill="url(#${id}b)"/>
     <path d="${cap}" fill="url(#${id}f)"/>
     <g clip-path="url(#${id}c)">
-      <rect class="glow" x="${-r}" y="${-r}" width="${Lp + 2 * r}" height="${2 * r}" fill="url(#${id}g)"/>
       <path d="M0 ${-r}A${e} ${r} 0 0 1 0 ${r}" fill="none" stroke="rgba(255,225,205,.3)" stroke-width="1"/>
       <path d="M${Lp * 0.2} ${-r * 0.8}H${Lp + 3}" stroke="rgba(255,255,255,.4)" stroke-width="2.4" stroke-linecap="round"/>
       <path d="M${Lp + r * 0.35} ${-r * 0.72}A${r * 0.8} ${r * 0.8} 0 0 1 ${Lp + r * 0.78} ${-r * 0.15}" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2.2" stroke-linecap="round"/>
       <path d="M${Lp * 0.3} ${r * 0.82}H${Lp + 2}" stroke="rgba(255,210,180,.16)" stroke-width="1.8" stroke-linecap="round"/>
     </g>
     <path d="M0 ${-r}H${Lp}A${r} ${r} 0 0 1 ${Lp} ${r}H0" fill="none" stroke="rgba(255,226,206,.42)" stroke-width="1.3"/>
-    <rect x="${Lp + r - 1}" y="-2.5" width="5" height="5" rx="2" fill="rgba(255,230,210,.4)"/>`;
-  nxOverlay.appendChild(g);
+    <rect x="${Lp + r - 1}" y="-2.5" width="5" height="5" rx="2" fill="rgba(255,230,210,.4)"/>`,
+  );
   return g;
 }
 
@@ -140,12 +151,11 @@ function nixieDriver(parent, o) {
   });
   t.textContent = "NX-DRV";
 }
-function buildTowerParts() {
+export function buildTowerParts() {
   const TP = PCB.towerParts;
-  TP.top.res.forEach(r => smdR($("#towerTop"), ...r));
-  const front = document.querySelector(".dsp-plane");
-  TP.front.res.forEach(r => smdR(front, ...r));
-  const wall = div("wall-plane", $("#tower"), { transform: "translate3d(-168px, -700px, -168px) rotateY(-90deg)" });
+  TP.top.res.forEach(r => smdR(towerTop, ...r));
+  TP.front.res.forEach(r => smdR(dspPlane, ...r));
+  const wall = div("wall-plane", tower, { transform: "translate3d(-168px, -700px, -168px) rotateY(-90deg)" });
   TP.left.res.forEach(r => smdR(wall, ...r));
   nixieDriver(wall, TP.left.ic); // the driver chip, next to the tubes it drives
   (TP.left.sot || []).forEach(([x, y]) => sot23(wall, x, y));
@@ -187,40 +197,50 @@ function scramble() {
   setTimeout(scramble, 12000 + Math.random() * 14000);
 }
 
-function buildTower() {
-  const top = $("#towerTop");
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+/* the social buttons, and over their tops the real links: for the keyboard, screen readers, right clicks… */
+const LINKS = [];
+export function placeLinks() {
+  const c = view.canvas.getBoundingClientRect();
+  for (const { top, a } of LINKS) {
+    if (!top.world) return; // nothing drawn yet
+    const r = outlineOf(top), // the box around the button's square: its round is √2 smaller
+      w = r.width / Math.SQRT2,
+      h = r.height / Math.SQRT2;
+    Object.assign(a.style, {
+      left: `${(r.left + r.right - w) / 2 - c.left}px`,
+      top: `${(r.top + r.bottom - h) / 2 - c.top}px`,
+      width: `${w}px`,
+      height: `${h}px`,
+    });
+  }
+}
+export function buildTower() {
+  const top = towerTop;
+  const s = div("board-svg", top, null, "svg");
   s.setAttribute("viewBox", "0 0 336 336");
-  s.setAttribute("class", "board-svg");
   s.innerHTML = PCB.towerTop;
-  top.appendChild(s);
   PROFILE.links.forEach((l, i) => {
     const x = 52 + i * 92,
       y = 276;
     const zb = buttonBase(top, x - 38, y - 38, 76);
-    const k = cyl(top, x, y, 58, 22, "soc", zb, { topTag: "a" });
-    pushButton([k.r], k, 5, null);
-    k.t.href = l.url;
-    k.t.target = "_blank";
-    k.t.rel = "noopener";
-    k.t.setAttribute("aria-label", l.label);
+    const k = cyl(top, x, y, 58, 22, "soc", zb);
+    const a = document.createElement("a");
+    Object.assign(a, { href: l.url, target: "_blank", rel: "noopener", textContent: l.label, draggable: false });
+    let off = false; // the pointer slid off before it was released: no click
+    a.addEventListener("pointerup", e => (off = document.elementFromPoint(e.clientX, e.clientY) !== a));
+    a.addEventListener("click", e => {
+      if (off) e.preventDefault();
+      off = false;
+    });
+    // (the button's side is not under the link)
+    pushButton([k.r], k, 5, e => e.native.target !== a && a.click());
     k.t.innerHTML = ICONS[l.id];
+    document.querySelector("#towerLinks").appendChild(a);
+    LINKS.push({ top: k.t, a });
   });
-  document
-    .querySelector(".tower .f-left")
-    .insertAdjacentHTML(
-      "afterbegin",
-      `<svg class="face-svg" style="height:1400px" viewBox="0 0 336 1400">${PCB.towerLeft}</svg>`,
-    );
-  document
-    .querySelector(".tower .f-front")
-    .insertAdjacentHTML(
-      "afterbegin",
-      `<svg class="face-svg" style="height:1400px" viewBox="0 0 336 1400">${PCB.towerFront}</svg>`,
-    );
-  $("#mSocials").innerHTML = PROFILE.links
-    .map(l => `<a href="${l.url}" target="_blank" rel="noopener">${l.label}</a>`)
-    .join("");
+  const copper = html => `<svg class="face-svg" style="height:1400px" viewBox="0 0 336 1400">${html}</svg>`;
+  towerLeft.insertAdjacentHTML("afterbegin", copper(PCB.towerLeft));
+  towerFront.insertAdjacentHTML("afterbegin", copper(PCB.towerFront));
 }
 
 /* ---------------- 14-segment display ---------------- */
@@ -289,36 +309,30 @@ const SEG14 = {
   k: [13.2, 35.5, 7.5, 53.5, 3.5],
   m: [18.8, 35.5, 24.5, 53.5, 3.5],
 };
-function buildDisplay() {
-  const plane = div("dsp-plane", $("#tower"), { transform: "translate3d(-168px, -700px, 168px)" });
+let dspPlane;
+export function buildDisplay() {
+  const plane = (dspPlane = div("dsp-plane", tower, { transform: "translate3d(-168px, -700px, 168px)" }));
   // pins: the top row runs up over the edge to the buttons, the bottom row feeds the driver chip
   [70, 84, 98, 112, 224, 238, 252, 266].forEach(x => box(plane, x - 2, 76, 4, 8, 3, "dsp-leg"));
   [98, 126, 154, 182, 210, 238].forEach(x => box(plane, x - 2, 156, 4, 8, 3, "dsp-leg"));
   const b = box(plane, 40, 84, 256, 72, 6, "dsp");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 256 72");
-  svg.setAttribute("class", "dsp-svg");
-  svg.setAttribute("aria-hidden", "true");
-  let html = `<rect x="6" y="6" width="244" height="60" rx="2.5" fill="#0a0e3e" stroke="#151a5c" stroke-width="1.5"/>`;
+  const back = div("dsp-svg", b.t, null, "svg");
+  back.setAttribute("viewBox", "0 0 256 72");
+  back.innerHTML = `<rect x="6" y="6" width="244" height="60" rx="2.5" fill="#0a0e3e" stroke="#151a5c" stroke-width="1.5"/>`;
   const pitch = 29,
     sc = 0.7,
     x0 = (256 - (NDIG * pitch - 7)) / 2; // 8 small digits
+  // one drawing per digit: a letter painted once serves every time it comes back
+  let html = "";
+  for (const [k, [a, b1, c, e, t]] of Object.entries(SEG14)) html += `<g class="sg" data-s="${k}">${bevelSeg(a, b1, c, e, t)}</g>`;
   for (let d = 0; d < NDIG; d++) {
-    html += `<g transform="translate(${x0 + d * pitch + 2} ${36 - 31 * sc}) scale(${sc}) skewX(-6)">`;
-    for (const [k, [a, b1, c, e, t]] of Object.entries(SEG14))
-      html += `<g class="sg" data-s="${k}">${bevelSeg(a, b1, c, e, t)}</g>`;
-    html += "</g>";
-  }
-  svg.innerHTML = html;
-  b.t.appendChild(svg);
-  svg.querySelectorAll(":scope > g").forEach(g => {
+    const s = div("dsp-digit", b.t, { left: x0 + d * pitch + 2 - 8, top: 36 - 31 * sc - 4 }, "svg");
+    s.setAttribute("viewBox", "-8 -4 40 52");
+    s.innerHTML = `<g transform="scale(${sc}) skewX(-6)">${html}</g>`;
     const m = {};
-    g.querySelectorAll(".sg").forEach(l => (m[l.dataset.s] = l));
+    s.querySelectorAll(".sg").forEach(l => (m[l.dataset.s] = l));
     digits.push(m);
-  });
-  const live = div("sr-only", $("#tower").closest(".stage") || document.body);
-  live.setAttribute("aria-live", "polite");
-  live.id = "dspText";
+  }
 }
 
 function showRaw(t) {
@@ -328,7 +342,7 @@ function showRaw(t) {
     for (const k in m) m[k].classList.toggle("on", on.has(k));
   });
 }
-function showSeg(text) {
+export function showSeg(text) {
   const pad = Math.max(0, Math.floor((NDIG - text.length) / 2));
   showRaw((" ".repeat(pad) + text).padEnd(NDIG, " ").slice(0, NDIG).toUpperCase());
 }
@@ -337,10 +351,10 @@ const MARQUEE = "CLICK ON BUTTONS TO INTERACT";
 let mqPos = 0,
   mqHold = false,
   mqText = MARQUEE;
-function marqueeTick() {
+export function marqueeTick() {
   if (!mqHold && !ROLL.active) {
-    // on the maker face, its game's next step instead
-    const msg = mrHintText() || MARQUEE;
+    // on the maker face, its game's next step instead; on the last one, the safe's
+    const msg = mrHintText() || vaultHint() || MARQUEE;
     if (msg !== mqText) {
       mqText = msg;
       mqPos = 0;
@@ -351,24 +365,4 @@ function marqueeTick() {
     mqPos = (mqPos + 1) % tape.length;
   }
   setTimeout(marqueeTick, reduce ? 600 : 120);
-}
-let segT;
-/* on a click the topic code flickers in, holds, then the message resumes */
-function flashSeg(code) {
-  clearTimeout(segT);
-  mqHold = true;
-  let n = 0;
-  const live = document.getElementById("dspText");
-  if (live) live.textContent = code === "CAYZAC" ? MARQUEE : code;
-  const f = setInterval(() => {
-    showSeg(n % 2 ? code : "");
-    if (++n > 5) {
-      clearInterval(f);
-      showSeg(code);
-      segT = setTimeout(() => {
-        mqHold = false;
-        mqPos = 0;
-      }, 2400);
-    }
-  }, 70);
 }

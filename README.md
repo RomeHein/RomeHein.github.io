@@ -1,17 +1,16 @@
-# The site, drawn with three.js
+# romehein.github.io
 
-The same site as the one at the root of this repository, with everything it does: the intro, the four faces and
-their machines, the phone and its apps, the two games, the terminal, the side panel, phones and tablets. The scene
-is drawn by the GPU on one canvas instead of thousands of elements in CSS 3D. It takes the processor about ten times less
-work in Chrome and Safari, six times less in Firefox, and no longer misses frames.
+Romain Cayzac's site: a cube whose faces show what they do, drawn with three.js. The scene is drawn by the GPU on one
+canvas. The first version (at 411d1d1 in the history) was made of thousands of elements in CSS 3D; this one takes the
+processor about ten times less work in Chrome and Safari, six times less in Firefox.
 
-To see both, from the root of the repository:
+To run it, from this folder:
 
 ```bash
 python3 -m http.server 8765
 ```
 
-The published site is at http://127.0.0.1:8765/, this one at http://127.0.0.1:8765/three/. There is no build step.
+then open http://127.0.0.1:8765/. There is no build step: what is pushed on `main` is what is published.
 
 It runs in Safari 16.4, Chrome 99 and Firefox 112, or later. Older browsers, and those without WebGL, get the texts in the
 side panel.
@@ -21,16 +20,16 @@ side panel.
 | | |
 | --- | --- |
 | `index.html`, `css/page.css`, `css/panel.css` | the page and the side panel: ordinary HTML and CSS |
-| `js/*.js`, `js/faces/*.js` | the scene, in the same files and mostly the same code as the root's `js/` |
-| `css/parts/*.css` | the look of everything in the scene, mostly the root's `css/` |
+| `js/*.js`, `js/faces/*.js` | the scene: the board, the tower, the faces and their machines |
+| `css/parts/*.css` | the look of everything in the scene |
 | `js/engine/` | what draws it: see below |
 | `vendor/` | three.js r187, as published (`three.module.min.js` and `three.core.min.js`, renamed) |
 | `tools/` | scripts that check all this: see below |
-| `../js/content.js`, `../js/pcb-data.js`, `../img/` | texts, copper routes and pictures: shared with the root's site |
+| `js/content.js`, `js/pcb-data.js`, `img/` | texts, copper routes and pictures |
 
 ## How it works
 
-The scene is built as before, with `div()`, `box()` and `cyl()`, classes and CSS. What they make are no longer
+The scene is built with `div()`, `box()` and `cyl()`, classes and CSS. What they make are not
 elements but **parts** (`engine/part.js`): light objects with the few things the scene's code uses (`classList`,
 `style`, `innerHTML`, `querySelector`, `addEventListener`…). At each frame, the engine looks at what changed:
 
@@ -86,18 +85,12 @@ before then, add `?safe` to the address: it counts the four games as won, one af
 
 ## Tools
 
-They need Node 22 or later and, once, `cd three/tools && npm install && npx playwright install webkit firefox`.
+They need Node 22 or later and, once, `cd tools && npm install && npx playwright install webkit firefox`.
 Each one says what it takes at the top of its file; `B=webkit` or `B=firefox` picks another browser than Chrome.
 
 | | |
 | --- | --- |
-| `node compare.mjs key:2 3000 shot:ai` | the same steps on both sites, and pictures side by side |
-| `node replay.mjs` | a whole visit on both: the panel, then each game from start to end; says where they differ |
+| `node compare.mjs key:2 3000 shot:ai` | the same steps on the first version and this one, and pictures side by side |
+| `node replay.mjs` | a whole visit on both versions: the panel, then each game from start to end; says where they differ |
 | `node speed.mjs` | processor time and frames per second, face by face, for both |
 | `node check.mjs` | undefined or unused names, modules missing from `index.html` |
-
-## Publishing it in place of the root's site
-
-1. Delete `css/`, `index.html`, and everything in `js/` but `content.js` and `pcb-data.js`.
-2. Move `three/index.html`, `three/css`, `three/vendor` and what is in `three/js` to the root.
-3. In `index.html`, `../js/` becomes `js/`; in `js/panel.js`, `"../../"` becomes `"../"`.

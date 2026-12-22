@@ -1,5 +1,5 @@
 /* =====================================================================
-   CHECK — the new build's code, read without a browser (there is no build
+   CHECK — the site's code, read without a browser (there is no build
    step to complain): every name is defined somewhere, nothing is defined
    for nobody, and index.html fetches every module ahead.
 
@@ -10,9 +10,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import * as acorn from "acorn";
 import { analyze } from "eslint-scope";
 
-const THREE = resolve(import.meta.dirname, ".."),
+const SITE = resolve(import.meta.dirname, ".."),
   read = f => readFileSync(f, "utf8"),
-  short = f => relative(THREE, f),
+  short = f => relative(SITE, f),
   filesIn = (dir, end) => readdirSync(dir, { recursive: true }).filter(f => f.endsWith(end)).map(f => join(dir, f));
 let wrong = 0;
 const complain = (...words) => {
@@ -38,9 +38,10 @@ const BROWSER = `window document location history matchMedia getComputedStyle in
   addEventListener removeEventListener requestAnimationFrame cancelAnimationFrame requestIdleCallback Image
   Path2D DOMMatrix open`.split(/\s+/);
 const known = new Set([...BROWSER, ...Object.getOwnPropertyNames(globalThis)]); // (the language and the rest: as in Node)
-const html = read(join(THREE, "index.html")),
+const html = read(join(SITE, "index.html")),
+  scripts = [...html.matchAll(/<script defer src="([^"]+)"/g)].map(m => join(SITE, m[1])),
   plain = [
-    ...[...html.matchAll(/<script defer src="([^"]+)"/g)].map(m => read(join(THREE, m[1]))),
+    ...scripts.map(read),
     ...[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]),
   ];
 for (const code of plain)
@@ -48,7 +49,8 @@ for (const code of plain)
 
 /* each module: what it gives, what it takes */
 const modules = new Map();
-for (const file of filesIn(join(THREE, "js"), ".js")) {
+for (const file of filesIn(join(SITE, "js"), ".js")) {
+  if (scripts.includes(file)) continue;
   const tree = acorn.parse(read(file), { ecmaVersion: "latest", sourceType: "module", locations: true, ranges: true }),
     gives = new Set(),
     takes = []; // [module, name]
@@ -96,8 +98,8 @@ const reached = new Set(),
     reached.add(file);
     if (modules.has(file)) for (const [from] of modules.get(file).takes) if (from !== "three") follow(from);
   };
-follow(join(THREE, "js/main.js"));
-const ahead = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(m => join(THREE, m[1])).filter(f => !f.includes("/vendor/"));
+follow(join(SITE, "js/main.js"));
+const ahead = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(m => join(SITE, m[1])).filter(f => !f.includes("/vendor/"));
 for (const f of reached) if (!ahead.includes(f)) complain("index.html does not fetch", short(f), "ahead (modulepreload)");
 for (const f of ahead) if (!reached.has(f)) complain("index.html fetches", short(f), "ahead, and nothing imports it");
 for (const f of modules.keys()) if (!reached.has(f)) complain(short(f), "is never imported");

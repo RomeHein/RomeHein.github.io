@@ -10,25 +10,21 @@
    Stage coordinates: the face turned upright (180°). x runs to the right
    corner, y to the left corner (towards the keyboard), z up.
    ===================================================================== */
+import { $$, box, cyl, div, eio, eout, px, reduce, view } from "../core.js";
+import { Pen } from "../engine/pen.js";
+import { outline } from "../engine/css.js";
+import { D2R, ISO, YAW, mv, qMat, rx, ry } from "../math.js";
+import { faces } from "../scene.js";
+import { eCap, smdC, smdR } from "../parts.js";
+import { AI_LINK, trimVia } from "../board.js";
+import { Q, ROLL, glance, seen, whenGone } from "../orientation.js";
+import { SW_MONO, during, mkG, mkWait, swFit } from "./kit.js";
+
 /* tween bound to the Software face's own run counter (cancelled when the face is torn down) */
-function swAnim(gen, dur, fn, ease = eio) {
-  return new Promise(res => {
-    if (reduce) {
-      fn(1);
-      return res();
-    }
-    const t0 = performance.now();
-    const step = now => {
-      if (gen !== SW.gen) return res();
-      const t = Math.min(1, (now - t0) / dur);
-      fn(ease(t));
-      t < 1 ? requestAnimationFrame(step) : res();
-    };
-    requestAnimationFrame(step);
-  });
-}
+const swAnim = (gen, dur, fn, ease = eio) => during(() => gen === SW.gen, dur, fn, ease);
 const SW = {
   open: false,
+  left: false, // the visitor has left, the face is still in view
   gen: 0,
   keys: [],
   fkeys: [],
@@ -148,41 +144,6 @@ const SWARM = { L1: 70, L2: 66, H: 39, grip: 16 }; // same build as the factory'
 const SW_REST = [Math.PI, 20, 88]; // arm pose at rest: [turntable angle, reach, wrist height]
 const swLerp = (a, b, t) => a + (b - a) * t;
 
-/* Labels on this face are sized by measurement: each one gets the largest size (up to `max`) that fits
-   its width. Measured on a canvas, so it works on faces that are not laid out, and again once the fonts load. */
-const SWFIT = [],
-  swMeasure = document.createElement("canvas").getContext("2d");
-const SW_BODY = "'Chakra Petch', system-ui, sans-serif",
-  SW_MONO = "'Share Tech Mono', ui-monospace, monospace";
-function swFit(el, text, w, max, o = {}) {
-  el.textContent = text;
-  el._fit = {
-    text,
-    w,
-    max,
-    min: o.min || 6,
-    wt: o.wt || 600,
-    fam: o.fam || SW_BODY,
-    ls: o.ls ?? 0.06,
-    svg: el instanceof SVGElement,
-  };
-  SWFIT.push(el);
-  swRefit(el);
-  return el;
-}
-function swRefit(el) {
-  const f = el._fit;
-  swMeasure.font = `${f.wt} 100px ${f.fam}`;
-  const nat = swMeasure.measureText(f.text).width + f.ls * 100 * f.text.length;
-  const sz = Math.max(f.min, Math.min(f.max, (f.w / nat) * 100));
-  if (f.svg) {
-    el.setAttribute("font-size", sz.toFixed(2));
-    el.setAttribute("letter-spacing", (f.ls * sz).toFixed(2));
-  } else {
-    el.style.fontSize = sz.toFixed(2) + "px";
-    el.style.letterSpacing = f.ls + "em";
-  }
-}
 /* a small IC: body, pin-1 dot, pins on the sides that carry copper, its name on top */
 function swIC(st, o) {
   (o.l || []).forEach(y => box(st, o.x - 5, y - 2, 6, 4, 1.5, "ic-pin"));
@@ -195,9 +156,8 @@ function swIC(st, o) {
   return b;
 }
 
-function buildSoftware() {
-  const root = $("#swGroup"),
-    st = div("sw-stage", root);
+export function buildSoftware() {
+  const st = div("sw-stage", faces.right.group);
   SW.stage = st;
   const L = SWL,
     B = L.bez,
@@ -208,8 +168,7 @@ function buildSoftware() {
     G = L.globe,
     Ci = L.ci,
     A = L.arm,
-    Lk = L.link,
-    NS = "http://www.w3.org/2000/svg";
+    Lk = L.link;
   const kbY = Kb.y + Kb.d;
 
   // ---- copper on the face. Named runs can carry a pulse; the first letters of a name pick its colour.
@@ -352,9 +311,8 @@ function buildSoftware() {
     [Lk.xs[2], 236, Lk.xs[2], 252],
   ];
   const CER = [[420, 282, 420, 294]];
-  const sv = document.createElementNS(NS, "svg");
+  const sv = div("sw-traces", st, null, "svg");
   sv.setAttribute("viewBox", "0 0 560 560");
-  sv.setAttribute("class", "sw-traces");
   const hpad = (x, y) => `<rect class="swp" x="${x - 4}" y="${y - 2.5}" width="8" height="5"/>`,
     vpad = (x, y) => `<rect class="swp" x="${x - 2.5}" y="${y - 4}" width="5" height="8"/>`;
   const Pk = L.park,
@@ -389,7 +347,7 @@ function buildSoftware() {
       tp = v ? trimVia(pts, v.includes("s"), v.includes("e"), 4.5) : pts;
     const d = "M" + tp.map(q => q.map(n => +n.toFixed(1)).join(" ")).join("L"),
       c = COL[k.replace(/[_\d].*$/, "")];
-    h += `<path class="swt${/^(kb|usb)/.test(k) ? " thin" : ""}" d="${d}"/><path class="pk" data-k="${k}" d="${d}" stroke="${c}" style="color:${c}"/>`;
+    h += `<path class="swt${/^(kb|usb)/.test(k) ? " thin" : ""}" d="${d}"/><path class="pk live" data-k="${k}" d="${d}" stroke="${c}" style="color:${c}"/>`;
     if (v.includes("s")) h += `<circle class="via" cx="${pts[0][0]}" cy="${pts[0][1]}" r="4.5"/>`;
     if (v.includes("e")) {
       const q = pts[pts.length - 1];
@@ -397,16 +355,13 @@ function buildSoftware() {
     }
   });
   sv.innerHTML = h;
-  st.appendChild(sv);
   sv.querySelectorAll(".pk").forEach(el => (SW.tr[el.dataset.k] = { el, len: el.getTotalLength() }));
   // silkscreen
   const silk = (x, y, text, w, max) => {
-    const t = document.createElementNS(NS, "text");
-    t.setAttribute("class", "sws");
+    const t = div("sws", sv, null, "text");
     t.setAttribute("x", x);
     t.setAttribute("y", y);
     t.setAttribute("text-anchor", "middle");
-    sv.appendChild(t);
     return swFit(t, text, w, max, { ls: 0.12 });
   };
   silk(G.cx, G.cy + 62, "PRODUCTION", 120, 13);
@@ -475,11 +430,11 @@ function buildSoftware() {
   const bez = box(st, B.x, B.y, B.w, B.d, B.h, "sw-case"),
     fface = bez.r.querySelector(".bx-front");
   const scr = div("sw-screen", fface),
-    cv = document.createElement("canvas");
-  scr.appendChild(cv);
-  const sdpr = Math.min(2, window.devicePixelRatio || 1);
+    cv = div("", scr, null, "canvas"),
+    sdpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round((B.w - 20) * sdpr * 1.5);
   cv.height = Math.round((B.h - 36) * sdpr * 1.5);
+  SW.cv = cv;
   SW.ctx = cv.getContext("2d");
   SW.cw = cv.width;
   SW.ch = cv.height;
@@ -552,9 +507,7 @@ function buildSoftware() {
   const bed = box(st, Bd.x, Bd.y, Bd.w, Bd.d, Bd.h, "sw-bed");
   const bx = L.bay - Bd.x,
     px0 = L.pad - Bd.x,
-    NS2 = "http://www.w3.org/2000/svg";
-  const fix = document.createElementNS(NS2, "svg");
-  fix.setAttribute("class", "sw-fix");
+    fix = div("sw-fix", bed.t, null, "svg");
   fix.setAttribute("viewBox", `0 0 ${Bd.w} ${Bd.d}`);
   fix.innerHTML = ["be", "fe"]
     .map(k => {
@@ -562,7 +515,6 @@ function buildSoftware() {
       return `<path class="fa" d="${cnr(bx - 37, cy - 26, 74, 52, 7)}"/><rect class="fb" x="${px0 - 15}" y="${cy - 15}" width="30" height="30" rx="2"/><path class="fa" d="M${bx + 41} ${cy - 4}l4 4l-4 4M${bx + 46} ${cy - 4}l4 4l-4 4"/>`;
     })
     .join("");
-  bed.t.appendChild(fix);
   const dock = nameOn(bed.r.querySelector(".bx-front"), "DOCKER BUILD", "#ffb547", Bd.w - 24, 12.5);
   [Bd.y + 2, Bd.y + Bd.d - 12].forEach(y => box(st, L.bay - 5, y, 10, 10, L.beam - Bd.h, "mk-frame", Bd.h));
   box(st, L.bay - 4, Bd.y + 2, 8, Bd.d - 4, 8, "mk-metal", L.beam);
@@ -570,13 +522,11 @@ function buildSoftware() {
   SW.stacks = {};
   Object.entries(SW_STACKS).forEach(([k, S]) => {
     const y = L.lane[k],
-      name = document.createElementNS(NS2, "text");
-    name.setAttribute("class", "lane");
+      name = div("lane", fix, null, "text");
     name.setAttribute("x", bx);
     name.setAttribute("y", y - Bd.y + 21);
     name.setAttribute("text-anchor", "middle");
     name.style.setProperty("--c", S.color);
-    fix.appendChild(name);
     swFit(name, S.label, 62, 11, { ls: 0.12 });
     SW.stacks[k] = { ...S, k, y, name, img: null, bay: null, roll: Promise.resolve() };
   });
@@ -660,22 +610,9 @@ function buildSoftware() {
     be = SW.stacks.be;
   SW.hot = { design: [gpu.r], front: [fe.name], api: [be.name], db: [...hdds], ops: [dock, kube, gha] }; // layers in flight are lit through their data-hot
 
-  const ov = document.createElement("canvas"),
-    odpr = Math.min(2, window.devicePixelRatio || 1);
-  ov.className = "sw-overlay";
-  ov.width = ov.height = Math.round(900 * odpr);
-  $("#world").appendChild(ov);
-  SW.ov = ov;
-  SW.octx = ov.getContext("2d");
-  SW.odpr = odpr;
+  SW.pen = new Pen(195); // over the cube, like the brain of the AI face
   swDraw();
-  if (document.fonts)
-    Promise.all([document.fonts.load(`600 10px ${SW_BODY}`), document.fonts.load(`10px ${SW_MONO}`)])
-      .then(() => {
-        SWFIT.forEach(swRefit);
-        swDraw();
-      })
-      .catch(() => {});
+  view.before.push(swTick);
 }
 /* a pulse of light along one of the named copper runs */
 function swTrace(name, rev = false, dur = 650) {
@@ -695,12 +632,15 @@ function swTrace(name, rev = false, dur = 650) {
       ];
   return t.el.animate(a, { duration: dur, easing: "linear" }).finished.catch(() => {});
 }
-function swProject(M, sx, sy, sz) {
-  const fx = 560 - sx,
-    fy = 560 - sy,
-    fz = sz;
-  const w = rx(ry(mv(M, [fz + 280.5, fy - 280, -(fx - 280)]), YAW), ISO);
-  return [600 + w[0], 634 + w[1], w[2]];
+/* where a point of the stage falls in the world: [x, y, depth] */
+function swProject() {
+  const M = qMat(Q),
+    at = v => rx(ry(mv(M, v), YAW), ISO),
+    X = at([0, 0, 1]), // the stage's axes in the cube: x runs towards +z, y towards -y, z out of the face
+    Y = at([0, -1, 0]),
+    Z = at([1, 0, 0]),
+    O = at([280.5, 280, -280]);
+  return (x, y, z) => [600 + O[0] + X[0] * x + Y[0] * y + Z[0] * z, 634 + O[1] + X[1] * x + Y[1] * y + Z[1] * z, O[2] + X[2] * x + Y[2] * y + Z[2] * z];
 }
 /* the monitor: code on the left, the running app on the right; focus modes take the whole screen */
 function swDraw() {
@@ -709,6 +649,12 @@ function swDraw() {
     H = SW.ch,
     s0 = W / 180;
   c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.save();
+  c.beginPath();
+  const r = (9 * W) / (SWL.bez.w - 20);
+  outline(c, 0, 0, W, H, Array(4).fill([r, r]));
+  c.clip();
   c.fillStyle = "#04110f";
   c.fillRect(0, 0, W, H);
   c.scale(s0, s0);
@@ -828,6 +774,8 @@ function swDraw() {
       c.fillText(l, 4, 15 + i * 11);
     });
   }
+  c.restore();
+  SW.cv.touch();
 }
 const SW_KEYMAP = (() => {
   const m = {},
@@ -876,125 +824,90 @@ const swTerm = l => {
 };
 
 /* ---------------- overlay: the globe and the sparks of the iron ---------------- */
-function swOverlayTick(now) {
-  const ctx = SW.octx,
-    dpr = SW.odpr;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, SW.ov.width, SW.ov.height);
-  if (!SW.open && (SW.fade || 0) <= 0.001) {
-    SW.raf = 0;
-    SW.tPrev = 0;
+let swPrev = 0;
+function swTick(now) {
+  const pen = SW.pen;
+  if (!SW.open && SW.fade <= 0.001) {
+    swPrev = 0;
+    if (pen.was) {
+      pen.clear();
+      pen.send();
+    }
     return;
   }
-  SW.raf = requestAnimationFrame(swOverlayTick);
-  const M = qMat(Q),
-    vis = rx(ry(mv(M, [1, 0, 0]), YAW), ISO)[2] > 0.02;
-  if (!vis || (ROLL.active && !ROLL.keep.has("right"))) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const P = (x, y, z) => swProject(M, x, y, z),
-    dt = Math.min(0.05, (now - (SW.tPrev || now)) / 1000);
-  SW.tPrev = now;
-  swDrawGlobe(ctx, P, now / 1000);
-  swDrawSparks(ctx, P, dt);
+  pen.clear();
+  if (seen("right") && !(ROLL.active && !ROLL.keep.has("right"))) {
+    const P = swProject(),
+      dt = Math.min(0.05, (now - (swPrev || now)) / 1000);
+    swPrev = now;
+    const g = glance("right");
+    swDrawGlobe(pen, P, now / 1000, SW.fade * g);
+    pen.alpha = g;
+    swDrawSparks(pen, P, dt);
+  }
+  pen.send();
 }
 /* wireframe globe: the far half is drawn dimmer than the near half, so it reads as a sphere */
-function swDrawGlobe(ctx, P, t) {
+function swDrawGlobe(pen, P, t, fade) {
   const G = SWL.globe,
     R = G.r,
-    live = SW.live || 0,
+    live = SW.live,
     c = P(G.cx, G.cy, G.z),
-    base = P(G.cx, G.cy, 27);
-  const rgb = `${Math.round(127 - 28 * live)},${Math.round(196 + 34 * live)},${Math.round(255 - 65 * live)}`;
-  ctx.globalAlpha = SW.fade || 0;
-  // projection cone from the lens
-  const cone = ctx.createLinearGradient(0, base[1], 0, c[1]);
-  cone.addColorStop(0, `rgba(${rgb},${0.22 + 0.2 * live})`);
-  cone.addColorStop(1, `rgba(${rgb},0)`);
-  ctx.fillStyle = cone;
-  ctx.beginPath();
-  ctx.moveTo(base[0] - 11, base[1]);
-  ctx.lineTo(c[0] - R * 0.86, c[1] + R * 0.3);
-  ctx.lineTo(c[0] + R * 0.86, c[1] + R * 0.3);
-  ctx.lineTo(base[0] + 11, base[1]);
-  ctx.closePath();
-  ctx.fill();
+    base = P(G.cx, G.cy, 27),
+    ink = a => [127 - 28 * live, 196 + 34 * live, 255 - 65 * live, a];
+  pen.alpha = fade;
+  // projection cone from the lens: it fades up to the globe's centre
+  const a0 = 0.22 + 0.2 * live;
+  pen.strip([
+    [base[0] - 11, base[0] + 11, base[1], ink(a0)],
+    [c[0] - R * 0.86, c[0] + R * 0.86, c[1] + R * 0.3, ink((a0 * R * 0.3) / Math.max(1, base[1] - c[1]))],
+  ]);
   // body
-  const g = ctx.createRadialGradient(c[0] - R * 0.35, c[1] - R * 0.4, R * 0.1, c[0], c[1], R);
-  g.addColorStop(0, `rgba(${rgb},${0.2 + 0.12 * live})`);
-  g.addColorStop(1, "rgba(14,20,90,.18)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(c[0], c[1], R, 0, Math.PI * 2);
-  ctx.fill();
-  if (live > 0.01) {
-    const gl = ctx.createRadialGradient(c[0], c[1], R * 0.7, c[0], c[1], R * 1.5);
-    gl.addColorStop(0, `rgba(99,230,190,${0.22 * live})`);
-    gl.addColorStop(1, "rgba(99,230,190,0)");
-    ctx.fillStyle = gl;
-    ctx.beginPath();
-    ctx.arc(c[0], c[1], R * 1.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // parallels and meridians, split into far and near halves
-  const far = new Path2D(),
-    near = new Path2D(),
-    N = 48;
-  const ringPath = fn => {
+  pen.ball(c[0], c[1], R, ink(0.2 + 0.12 * live), [14, 20, 90, 0.18], -R * 0.35, -R * 0.4, R * 0.1);
+  if (live > 0.01) pen.disc(c[0], c[1], R * 1.5, [99, 230, 190, 0.22 * live], [99, 230, 190, 0], [99, 230, 190, 0.22 * live], 0.7 / 1.5);
+  // parallels and meridians, their far halves first
+  const N = 48,
+    far = [],
+    near = [];
+  const ring = fn => {
     let p = fn(0);
     for (let k = 1; k <= N; k++) {
-      const q = fn((k / N) * Math.PI * 2),
-        path = (p[2] + q[2]) / 2 >= c[2] ? near : far;
-      path.moveTo(p[0], p[1]);
-      path.lineTo(q[0], q[1]);
+      const q = fn((k / N) * Math.PI * 2);
+      ((p[2] + q[2]) / 2 >= c[2] ? near : far).push(p, q);
       p = q;
     }
   };
   for (let la = -60; la <= 60; la += 30) {
     const r0 = R * Math.cos(la * D2R),
       z0 = G.z + R * Math.sin(la * D2R);
-    ringPath(a => P(G.cx + r0 * Math.cos(a), G.cy + r0 * Math.sin(a), z0));
+    ring(a => P(G.cx + r0 * Math.cos(a), G.cy + r0 * Math.sin(a), z0));
   }
   for (let lo = 0; lo < 180; lo += 30) {
-    const a0 = lo * D2R + t * 0.5;
-    ringPath(b =>
-      P(G.cx + R * Math.cos(b) * Math.cos(a0), G.cy + R * Math.cos(b) * Math.sin(a0), G.z + R * Math.sin(b)),
-    );
+    const a0 = lo * D2R + t * 0.5,
+      cx = Math.cos(a0),
+      cy = Math.sin(a0);
+    ring(b => P(G.cx + R * Math.cos(b) * cx, G.cy + R * Math.cos(b) * cy, G.z + R * Math.sin(b)));
   }
-  ctx.lineWidth = 1;
-  ctx.lineCap = "round";
-  ctx.strokeStyle = `rgba(${rgb},.2)`;
-  ctx.stroke(far);
-  ctx.strokeStyle = `rgba(${rgb},${0.62 + 0.3 * live})`;
-  ctx.stroke(near);
-  ctx.strokeStyle = `rgba(${rgb},${0.5 + 0.3 * live})`;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(c[0], c[1], R, 0, Math.PI * 2);
-  ctx.stroke();
+  for (const [l, a] of [
+    [far, 0.2],
+    [near, 0.62 + 0.3 * live],
+  ])
+    for (let i = 0, col = ink(a); i < l.length; i += 2) pen.line(l[i][0], l[i][1], l[i + 1][0], l[i + 1][1], 1, col);
+  pen.circle(c[0], c[1], R, 1.2, ink(0.5 + 0.3 * live));
   // live traffic: three points orbiting on tilted rings
   if (live > 0.01)
     for (let k = 0; k < 3; k++) {
       const a = t * (1.1 + 0.25 * k) + k * 2.1,
         tilt = (k - 1) * 0.6,
-        r1 = R + 6;
-      const q = P(
-        G.cx + r1 * Math.cos(a),
-        G.cy + r1 * Math.sin(a) * Math.cos(tilt),
-        G.z + r1 * Math.sin(a) * Math.sin(tilt),
-      );
-      ctx.globalAlpha = (SW.fade || 0) * live * (q[2] >= c[2] ? 1 : 0.3);
-      ctx.fillStyle = "#eafff8";
-      ctx.shadowColor = "#63e6be";
-      ctx.shadowBlur = 6;
-      ctx.beginPath();
-      ctx.arc(q[0], q[1], 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
+        r1 = R + 6,
+        q = P(G.cx + r1 * Math.cos(a), G.cy + r1 * Math.sin(a) * Math.cos(tilt), G.z + r1 * Math.sin(a) * Math.sin(tilt));
+      pen.alpha = fade * live * (q[2] >= c[2] ? 1 : 0.3);
+      pen.disc(q[0], q[1], 5.5, [99, 230, 190, 0.55], [99, 230, 190, 0]);
+      pen.disc(q[0], q[1], 1.8, [234, 255, 248, 1]);
     }
-  ctx.globalAlpha = 1;
 }
 /* sparks thrown by the iron while it works on a stack (stage-space particles, projected every frame) */
-function swDrawSparks(ctx, P, dt) {
+function swDrawSparks(pen, P, dt) {
   const L = SWL,
     tip = [L.bay, SW.hy, L.tip - SW.hd],
     S = SW.sparks;
@@ -1010,18 +923,9 @@ function swDrawSparks(ctx, P, dt) {
       });
     }
   if (SW.hotTip) {
-    const q = P(...tip),
-      g = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], 15);
-    g.addColorStop(0, "rgba(255,240,200,.9)");
-    g.addColorStop(0.3, "rgba(255,181,71,.5)");
-    g.addColorStop(1, "rgba(255,181,71,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(q[0], q[1], 15, 0, Math.PI * 2);
-    ctx.fill();
+    const q = P(...tip);
+    pen.disc(q[0], q[1], 15, [255, 240, 200, 0.9], [255, 181, 71, 0], [255, 181, 71, 0.5], 0.3);
   }
-  ctx.lineCap = "round";
-  ctx.lineWidth = 1.3;
   for (let i = S.length - 1; i >= 0; i--) {
     const s = S[i];
     s.life += dt;
@@ -1034,11 +938,7 @@ function swDrawSparks(ctx, P, dt) {
     for (let j = 0; j < 3; j++) s.p[j] += s.v[j] * dt;
     const b = P(...s.p),
       u = s.life / s.max;
-    ctx.strokeStyle = `rgba(255,${Math.round(235 - 90 * u)},${Math.round(190 - 150 * u)},${(1 - u).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.moveTo(a[0], a[1]);
-    ctx.lineTo(b[0], b[1]);
-    ctx.stroke();
+    pen.line(a[0], a[1], b[0], b[1], 1.3, [255, 235 - 90 * u, 190 - 150 * u, 1 - u], 3);
   }
 }
 
@@ -1085,8 +985,7 @@ function swArmPose(arm, C) {
     a2 = Math.atan2(r - L1 * Math.sin(a), hz - L1 * Math.cos(a)),
     deg = th / D2R;
   arm.tt.style.transform = `translateZ(11px) rotateZ(${th.toFixed(4)}rad)`;
-  arm.tt.style.setProperty("--R", (180 + deg).toFixed(1) + "deg");
-  arm.rg.style.setProperty("--ga", deg.toFixed(1) + "deg");
+  arm.rg.style.transform = `rotate(${deg.toFixed(1)}deg)`;
   arm.sh.style.transform = `translateZ(28px) rotateY(${a.toFixed(4)}rad)`;
   arm.el.style.transform = `translateZ(${L1}px) rotateY(${(a2 - a).toFixed(4)}rad)`;
   arm.wr.style.transform = `translateZ(${L2}px) rotateY(${(Math.PI - a2).toFixed(4)}rad)`;
@@ -1343,7 +1242,7 @@ async function swRide(gen, img, lane) {
 /* rolling update: each pod of the column drops into the machine and comes back up on the new version */
 async function swRollout(gen, k, ver) {
   const z0 = SWL.k8s.h - 10,
-    setZ = (p, z) => p.r.style.setProperty("--z", z.toFixed(1) + "px");
+    setZ = (p, z) => (p.r.style.transform = `translateZ(${z.toFixed(1)}px)`);
   for (const p of SW.pods[k]) {
     if (!swOK(gen)) return;
     if (p.up)
@@ -1428,7 +1327,7 @@ async function swDeliver(gen) {
           swTrace("bus" + i, true, 600);
           await mkWait(gen, 160);
         }
-        if ((SW.live || 0) < 1) swAnim(gen, 600, t => (SW.live = Math.max(SW.live || 0, t)));
+        if (SW.live < 1) swAnim(gen, 600, t => (SW.live = Math.max(SW.live, t)));
       });
     if (reduce && ++sent >= 2) return;
     // nothing waiting: the arm goes back to rest until the next image
@@ -1467,7 +1366,7 @@ async function swAskAI(k) {
   swAILeds(true);
   await swTrace("ai" + k, true, 520);
   if (!swOK(gen)) return swAILeds(false);
-  const el = AI_LINK[k] != null && document.querySelectorAll(".ai-flow")[AI_LINK[k]];
+  const el = AI_LINK[k] != null && $$(".ai-flow")[AI_LINK[k]];
   if (el && !reduce) {
     const len = el.getTotalLength(),
       seg = 26;
@@ -1491,13 +1390,13 @@ function swCover(y) {
   SW.cover.style.transform = `translate3d(0,${y.toFixed(1)}px,0)`;
 }
 /* after the roll lands: the case slides off the electronics, into its bay at the back of the face, and stays there */
-async function swOpen() {
+export async function swOpen() {
   if (SW.open) return;
+  if (SW.left) swAway();
   SW.open = true;
   const gen = ++SW.gen,
     L = SWL;
-  if (!SW.raf) SW.raf = requestAnimationFrame(swOverlayTick);
-  const f0 = SW.fade || 0;
+  const f0 = SW.fade;
   swAnim(gen, 500, t => (SW.fade = swLerp(f0, 1, t)));
   const y0 = SW.cy,
     far = Math.abs(-L.slide - y0) / L.slide;
@@ -1510,13 +1409,21 @@ async function swOpen() {
   swTraffic();
   swLoop(gen);
 }
-/* leaving: the line stops and tidies up, the case slides back over the electronics */
-function swClose() {
-  if (!SW.open) return Promise.resolve();
+/* leaving: the traffic stops and the globe goes out at once; the line goes on for as long as it is in view, then
+   everything is put away and the case is closed */
+export function swClose() {
+  if (!SW.open) return;
   SW.open = false;
-  const gen = ++SW.gen,
-    L = SWL;
+  SW.left = true;
   clearTimeout(SW.trafficT);
+  const f0 = SW.fade;
+  swAnim(SW.gen, 400, t => (SW.fade = f0 * (1 - t)));
+  whenGone("right", swAway);
+}
+function swAway() {
+  if (!SW.left) return;
+  SW.left = false;
+  SW.gen++;
   SW.mode = "loop";
   SW.fkeys.forEach(k => k.classList.remove("on"));
   Object.values(SW.hot).forEach(els => els.forEach(el => el.classList.remove("hot")));
@@ -1542,25 +1449,9 @@ function swClose() {
   SW.file = "";
   SW.caret = false;
   swDraw();
-  return (async () => {
-    const f0 = SW.fade || 0,
-      l0 = SW.live || 0,
-      c0 = SW.arm.C.slice(),
-      h0 = [SW.hy, SW.hd],
-      park = (L.lane.be + L.lane.fe) / 2;
-    const rest = [swRestAngle(c0[0]), SW_REST[1], SW_REST[2]];
-    swAnim(gen, 450, t => {
-      SW.fade = f0 * (1 - t);
-      SW.live = l0 * (1 - t);
-      swArmPose(
-        SW.arm,
-        c0.map((v, i) => swLerp(v, rest[i], t)),
-      );
-      swHead(swLerp(h0[0], park, t), h0[1] * (1 - t));
-    }).then(() => {
-      if (swOK(gen)) SW.arm.C = SW_REST.slice();
-    });
-    const y0 = SW.cy;
-    await swAnim(gen, 250 + (600 * Math.abs(y0)) / L.slide, t => swCover(swLerp(y0, 0, t)), eio);
-  })();
+  SW.fade = SW.live = 0;
+  SW.arm.C = SW_REST.slice();
+  swArmPose(SW.arm, SW.arm.C);
+  swHead((SWL.lane.be + SWL.lane.fe) / 2, 0);
+  swCover(0);
 }

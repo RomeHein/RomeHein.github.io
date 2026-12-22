@@ -2,12 +2,18 @@
    BOARD — the cube's top face: copper traces, the four push-button
    modules, the core chip, LEDs and the LCD screen.
    ===================================================================== */
+import { Part, div, box, cyl, capture, eout, hurry, pick, reduce, tween } from "./core.js";
+import { board, faces, html } from "./scene.js";
+import { chamferBox, buttonBase, capacitor, resistor, smd, regulator, led } from "./parts.js";
+import { natural, widthOf } from "./engine/layout.js";
+import { select, HAL } from "./main.js";
+
 /* =====================================================================
    GEOMETRY  (board 560×560, pinwheel layout)
    Topic i lives on edge FACES[i]. Resting angle A = 45 − 90·i puts
    that edge on the lit front-left side: always true isometric.
    ===================================================================== */
-const FACES = ["left", "front", "right", "back"];
+export const FACES = ["left", "front", "right", "back"];
 const EDGE_ROT = [90, 0, -90, 180];
 /* module placement, measured on the original illustration (frame 224×64, flip = button first) */
 const MODS = [
@@ -17,7 +23,7 @@ const MODS = [
   { c: [300, 68], flip: true },
 ];
 const CHIP_C = [280, 280]; // the core chip sits dead centre
-const ICONS = {
+export const ICONS = {
   mobile:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
   proj: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3v18M6 6h7M9 11h10M8 16h8"/></svg>',
@@ -32,10 +38,9 @@ const ICONS = {
 };
 
 /* ---------------- board ---------------- */
-const board = $("#board");
 /* The AI face's three link lines (out of its SOT-23s) used to stop on vias; they now run on to the edge it shares
    with the Software face (x 560), through AC-coupling caps, and continue there into Kubernetes (see SWL.link). */
-const AI_LINK = []; // Software-face line k → index of the AI-face trace it continues
+export const AI_LINK = []; // Software-face line k → index of the AI-face trace it continues
 PCB.faces.front.forEach((n, i) => {
   const e = n.p[n.p.length - 1],
     k = [350, 322, 266].indexOf(e[1]);
@@ -47,9 +52,9 @@ PCB.faces.front.forEach((n, i) => {
 });
 PCB.aiParts.cer.push([528, 266, 542, 266], [528, 322, 542, 322], [528, 350, 542, 350]);
 const WAVE = []; // every copper path, oriented from the chip outward
-const pathD = p => "M" + p.map(q => q.join(" ")).join("L");
+export const pathD = p => "M" + p.map(q => q.join(" ")).join("L");
 /* traces that start / end on a via stop on its ring (r = 5.5), not at its centre */
-function trimVia(p, vs, ve, r = 5.5) {
+export function trimVia(p, vs, ve, r = 5.5) {
   if (!vs && !ve) return p;
   const q = p.map(v => v.slice()),
     cut = (a, b) => {
@@ -62,12 +67,13 @@ function trimVia(p, vs, ve, r = 5.5) {
   if (ve && q.length > 1) q[q.length - 1] = cut(q[q.length - 1], q[q.length - 2]);
   return q;
 }
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-function buildTraces() {
-  const NS = "http://www.w3.org/2000/svg";
+export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/* where a list of numbers starts and ends, with room for the tracks' width */
+const ends = l => [Math.floor(Math.min(...l)) - 4, Math.ceil(Math.max(...l)) + 4];
+export function buildTraces() {
   let pads = "",
     base = "",
-    feeds = ["", "", "", ""],
+    feeds = TOPICS.map(() => ({ ink: "", at: [] })),
     vias = "",
     pulses = [];
   // chip pads: 9 per side, pink on the west/north, teal on the east/south (as in the original)
@@ -85,8 +91,10 @@ function buildTraces() {
     });
     const tp = trimVia(n.p, n.vs, n.ve);
     const el = `<path class="tr" d="${pathD(tp)}"/>`;
-    if (n.f) feeds[n.t] += el + `<path class="flow" d="${pathD(tp)}"/>`;
-    else base += el;
+    if (n.f) {
+      feeds[n.t].ink += el + `<path class="flow" d="${pathD(tp)}"/>`;
+      feeds[n.t].at.push(...tp);
+    } else base += el;
     if (n.vs) vias += `<circle class="via" cx="${n.p[0][0]}" cy="${n.p[0][1]}" r="5.5"/>`;
     if (n.ve) {
       const q = n.p[n.p.length - 1];
@@ -96,18 +104,23 @@ function buildTraces() {
     pulses.push({ d: pathD(o), d0: Math.max(0, dist(o[0], CHIP_C) - 70) });
   });
   const reg = '<path class="tr" d="M490 101V114M504 101V114M518 101V114"/>';
-  const s = document.createElementNS(NS, "svg");
+  const s = div("board-svg", board, null, "svg");
   s.setAttribute("viewBox", "0 0 560 560");
-  s.setAttribute("class", "board-svg");
   s.innerHTML =
     pads +
     reg +
     base +
-    feeds.map((g, t) => `<g class="feed" id="feed${t}">${g}</g>`).join("") +
     vias +
     `<g class="pulses">${pulses.map(q => `<path class="pulse" d="${q.d}"/>`).join("")}</g>`;
-  board.appendChild(s);
-  TOPICS.forEach((t, i) => s.querySelector("#feed" + i).style.setProperty("--c", t.color));
+  // a topic's own tracks, in a drawing of their own: they light up without the whole board being painted again
+  feeds.forEach(({ ink, at }, i) => {
+    const [x0, x1] = ends(at.map(p => p[0])),
+      [y0, y1] = ends(at.map(p => p[1])),
+      f = div("board-svg feed", board, { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }, "svg");
+    f.setAttribute("viewBox", `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+    f.innerHTML = ink;
+    f.style.setProperty("--c", TOPICS[i].color);
+  });
   s.querySelectorAll(".pulse").forEach((el, k) => WAVE.push({ el, d0: pulses[k].d0, face: "top" }));
   // copper on the four sides of the cube: the wave continues over the edge
   const exitPt = {
@@ -117,7 +130,7 @@ function buildTraces() {
     left: fx => [0, fx],
   };
   ["front", "right", "back", "left"].forEach(k => {
-    const f = document.querySelector(`.cube .side[data-face="${k}"]`);
+    const f = faces[k].wall;
     let h = "",
       pl = "",
       pp = [];
@@ -133,7 +146,7 @@ function buildTraces() {
       pl += `<path class="fx-pulse" d="${pathD(tp)}"/>`;
     });
     f.insertAdjacentHTML(
-      "afterbegin",
+      "beforeend",
       `<svg class="face-svg" viewBox="0 0 560 588">${h}<g class="fx-pulses">${pl}</g></svg>`,
     );
     f.querySelectorAll(".fx-pulse").forEach((el, j) => WAVE.push({ el, d0: pp[j], face: k }));
@@ -146,8 +159,8 @@ function buildTraces() {
 }
 const SEG = 64;
 /* the core chip fires: a pulse runs along every track in the module's colour */
-function wave(color, faces = null) {
-  document.documentElement.style.setProperty("--wave", color);
+export function wave(color, faces = null) {
+  // (the glow is the ink's own: css/parts/board.css)
   const v = reduce ? 1e6 : 0.62; // px per ms
   WAVE.forEach(w => {
     if (faces && !faces.includes(w.face)) return; // only the faces that matter for this move
@@ -162,50 +175,36 @@ function wave(color, faces = null) {
   });
 }
 
-/* each topic owns one side of the cube: this is where its own content will live */
-function buildFaceContent() {
-  TOPICS.forEach((t, i) => {
-    const f = document.querySelector(`.cube .side[data-face="${FACES[i]}"]`);
-    f.style.setProperty("--c", t.color);
-    const w = div("fwrap", f);
-    w.dataset.topic = i;
-    const c = div("fcontent", w);
-    c.innerHTML = `<div class="fc-part">${t.part}</div><div class="fc-title">${t.name}</div><p class="fc-tag">${t.tagline}</p>
-      <div class="fc-slot" data-topic="${t.id}" data-label="${t.code} · CONTENT"></div>`;
-  });
-}
 /* shrink text until it fits its box; wrap to two lines as a last resort */
-function fitText(el, max, min = 7, widthOnly = false) {
-  let s = max;
-  el.style.whiteSpace = "nowrap";
-  el.style.fontSize = s + "px";
-  // tall display fonts (Michroma) overflow their own line box vertically, so single lines are fitted on width only
-  const over = () => el.scrollWidth > el.clientWidth + 0.5 || (!widthOnly && el.scrollHeight > el.clientHeight + 0.5);
-  while (over() && s > min) el.style.fontSize = (s -= 0.5) + "px";
+function fitText(el, max, min = 7) {
+  let s = max,
+    wrap = false;
+  const over = () => {
+    const w = el.offsetWidth,
+      pad = parseFloat(el.cs.paddingLeft) * 2 || 0,
+      [tw, th] = natural(el, wrap ? w : 1e4);
+    return tw - pad > w + 1 || th > el.offsetHeight + 0.5;
+  };
+  const shrink = () => {
+    el.style.whiteSpace = wrap ? "normal" : "nowrap";
+    el.style.fontSize = s = max;
+    while (over() && s > min) el.style.fontSize = s -= 0.5;
+  };
+  shrink();
   if (over()) {
-    el.style.whiteSpace = "normal";
-    s = max;
-    el.style.fontSize = s + "px";
-    while (over() && s > min) el.style.fontSize = (s -= 0.5) + "px";
+    wrap = true;
+    shrink();
   }
 }
-/* Chip lettering, sized by measurement (not by overflow tests, which tall fonts like Michroma break):
-   the name and ENGINEER each span the full inner width; V2X takes what height is left. */
+/* Chip lettering, sized by measurement: the name and ENGINEER each span the full inner width; V2X takes what
+   height is left. */
 function fitChip(box) {
   const W = 88,
-    H = box.clientHeight - 6,
+    H = box.offsetHeight - 6,
     gap = 4;
-  const natural = el => {
-    // text width at 100px, measured on an auto-width inline box
-    const st = el.style,
-      prev = [st.display, st.width, st.fontSize];
-    st.display = "inline-block";
-    st.width = "auto";
-    st.fontSize = "100px";
-    const w = el.getBoundingClientRect ? el.offsetWidth : 0;
-    [st.display, st.width, st.fontSize] = prev;
-    return w || 1;
-  };
+  // a line's width at 100px
+  const natural = el =>
+    widthOf(el.textContent, Object.assign(Object.create(el.cs), { fontSize: 100, letterSpacing: ((el.cs.letterSpacing || 0) / el.cs.fontSize) * 100 })) || 1;
   const [name, title, rev] = box.children;
   let sN = (W / natural(name)) * 100,
     sT = (W / natural(title)) * 100,
@@ -224,43 +223,52 @@ function fitChip(box) {
     [title, sT],
     [rev, sR],
   ].forEach(([el, sz]) => {
-    el.style.fontSize = Math.floor(sz * 4) / 4 + "px";
+    el.style.fontSize = Math.floor(sz * 4) / 4;
     el.style.whiteSpace = "nowrap";
   });
 }
-function fitAll() {
-  document.querySelectorAll(".lcd-win").forEach(el => fitText(el, 14, 8));
-  document.querySelectorAll(".chip-txt").forEach(fitChip);
-  document.querySelectorAll(".fc-title").forEach(el => fitText(el, 26, 14));
+export function fitAll() {
+  html.querySelectorAll(".lcd-win").forEach(el => fitText(el, 14, 8));
+  html.querySelectorAll(".chip-txt").forEach(fitChip);
 }
-/* press a knob: its cap comes down `depth` px and springs back */
-/* knob cap position: 0 = up, depth = pressed (the foot stays on the plate) */
+/* press a knob: its cap comes down `depth` px and springs back.
+   Cap position: 0 = up, depth = pressed (the foot stays on the plate: nothing sinks into the base) */
 function knobSet(k, dd) {
   if (!k || !k.h) return;
-  const hh = k.h - dd;
-  k.body.style.height = px(hh);
-  k.body.style.top = px(k.d / 2 - hh);
-  if (k.t) k.t.style.transform = `translateZ(${hh}px)`;
+  const from = k.up ?? k.h,
+    to = k.h - dd;
+  if (k.going) k.going.stop();
+  if (from === to) return;
+  hurry(120);
+  k.going = tween(
+    90,
+    t => {
+      k.up = from + (to - from) * t;
+      k.body.style.height = k.up;
+      if (k.t) k.t.style.transform = `translateZ(${k.up}px)`;
+    },
+    eout,
+  );
 }
 /* quick press, for keyboard / panel activation */
-function pressKnob(k, depth = 5, hold = 150) {
+export function pressKnob(k, depth = 5, hold = 150) {
   if (!k || !k.h) return;
   knobSet(k, depth);
   clearTimeout(k._pt);
   k._pt = setTimeout(() => knobSet(k, 0), hold);
 }
 /* real push-button behaviour: down while held, up when the pointer slides off, action only on release over the button */
-function pushButton(els, k, depth, onRelease) {
+export function pushButton(els, k, depth, onRelease) {
   let down = false;
   const over = e => {
-    const t = document.elementFromPoint(e.clientX, e.clientY);
-    return !!t && els.some(el => el.contains(t));
+    const t = pick(e.clientX, e.clientY);
+    return !!t && els.some(el => el.contains(t.part));
   };
   els.forEach(el => {
     el.addEventListener("pointerdown", e => {
       if (e.button !== 0) return;
       down = true;
-      el.setPointerCapture(e.pointerId);
+      capture(el, e.pointerId);
       knobSet(k, depth);
       e.stopPropagation();
     });
@@ -280,20 +288,19 @@ function pushButton(els, k, depth, onRelease) {
     el.addEventListener("click", e => e.stopPropagation());
   });
 }
-const modules = [];
-function buildModules() {
+export const modules = [];
+export function buildModules() {
   TOPICS.forEach((t, i) => {
     const {
         c: [cx, cy],
         flip,
       } = MODS[i],
       rot = EDGE_ROT[i];
-    const m = div("module", board, { left: px(cx - 112), top: px(cy - 32), transform: `rotate(${rot}deg)` });
+    const m = div("module", board, { left: cx - 112, top: cy - 32, transform: `rotate(${rot}deg)` });
     m.style.setProperty("--c", t.color);
-    m.style.setProperty("--R", rot + "deg");
     const lx = flip ? 74 : 0,
       bx = flip ? 0 : 160;
-    [lx + 38, lx + 70].forEach(x => div("pad", m, { left: px(x), top: "70px", width: "22px", height: "7px" }));
+    [lx + 38, lx + 70].forEach(x => div("pad", m, { left: x, top: 70, width: 22, height: 7 }));
     const lcd = box(m, lx, 9, 150, 46, 10, "lcd");
     div("lcd-win", lcd.t).textContent = t.label;
     div("lcd-led", lcd.t);
@@ -313,7 +320,8 @@ let displayEl,
   dispCode,
   dispRot,
   sleds = [];
-function buildScreen() {
+export { displayEl };
+export function buildScreen() {
   // rectangular display where the grey panel was in the original, three status LEDs on its front side
   const s = box(board, 44, 344, 140, 196, 16, "scr");
   displayEl = div("display", s.t);
@@ -325,9 +333,9 @@ function buildScreen() {
   dispLines = inner.querySelector("#dispLines");
   dispCode = inner.querySelector("#dispCode");
   const front = s.r.querySelector(".bx-front");
-  sleds = [8, 17, 26].map(x => div("sled", front, { left: px(x) }));
+  sleds = [8, 17, 26].map(x => div("sled", front, { left: x }));
 }
-function blinkScreenLeds(color) {
+export function blinkScreenLeds(color) {
   sleds.forEach((l, k) => {
     l.style.setProperty("--sc", color);
     setTimeout(() => l.classList.add("on"), 120 * k);
@@ -340,13 +348,13 @@ function blinkScreenLeds(color) {
 }
 
 const leds = {};
-function buildParts() {
+export function buildParts() {
   // the core chip, where the original read "SOFTWARE ENGINEER V1X"
   const chip = chamferBox(board, 224, 224, 112, 112, 14, 12, "chip");
   CHIPBOX = chip;
   const ci = div("chip-in", chip.t);
   ci.innerHTML = `<div class="chip-txt"><span>ROMAIN CAYZAC</span><b>ENGINEER</b><i>V2X</i></div>`;
-  chip.r.title = "Overview";
+  chip.r.setAttribute("title", "Overview");
   chip.r.addEventListener("click", () => select(-1));
   chipEl = chip.r;
 
@@ -366,27 +374,28 @@ function buildParts() {
     ["blue", 224, 400, "#4fb8f0"],
     ["pink", 252, 400, "#e064c8"],
   ].forEach(([k, x, y, c]) => {
-    const g = div("glow", board, { left: px(x - 50), top: px(y - 50), width: "100px", height: "100px" });
+    const g = div("glow", board, { left: x - 50, top: y - 50, width: 100, height: 100 });
     g.style.setProperty("--lc", c);
     leds[k] = { el: led(board, x, y, c), g };
   });
 }
 let chipEl;
-let CHIPBOX = null;
-function chipFlash(color) {
+export let CHIPBOX = null;
+export function chipFlash(color) {
   chipEl.style.setProperty("--flash", color);
   chipEl.classList.remove("flash");
   void chipEl.offsetWidth;
   chipEl.classList.add("flash");
 }
-const setLed = (k, on) => {
+export const setLed = (k, on) => {
   leds[k].el.classList.toggle("on", on);
   leds[k].g.classList.toggle("on", on);
 };
 
 /* ---------------- screen typing ---------------- */
+const newCursor = () => new Part("span", "cursor");
 let token = 0;
-async function typeScreen(title, code, lines) {
+export async function typeScreen(title, code, lines) {
   const my = ++token;
   const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
   displayEl.classList.remove("glitch");
@@ -399,8 +408,7 @@ async function typeScreen(title, code, lines) {
   for (const line of lines) {
     if (my !== token) return;
     const row = div("", dispLines),
-      cur = document.createElement("span");
-    cur.className = "cursor";
+      cur = newCursor();
     for (let c = 0; c <= line.length; c++) {
       if (my !== token) return;
       row.textContent = line.slice(0, c);
@@ -412,8 +420,7 @@ async function typeScreen(title, code, lines) {
     await wait(80);
   }
   if (my !== token) return;
-  const cur = document.createElement("span");
-  cur.className = "cursor";
+  const cur = newCursor();
   dispLines.lastElementChild && dispLines.lastElementChild.appendChild(cur);
   setLed("blue", false);
 }
@@ -421,19 +428,14 @@ async function typeScreen(title, code, lines) {
 /* ---------------- the screen as a terminal ---------------- */
 /* Once booted, the screen takes what the visitor types on the prompt line (letters and the like: the keys the
    topics and the games use are left to them). Enter runs it; one word, "HAL", turns the cube over to its last
-   face, underneath, even without Enter. The secrets line counts the hidden games solved. */
-const SECRETS = { mobile: false, maker: false, web: false, ai: false }, // a hidden game on each topic's face
-  TERM = { on: false, buf: "", say: 0, auto: 0 },
-  TERM_COLS = 26; // what fits after the prompt
+   face, underneath, even without Enter, once the four hidden games are won. The secrets line counts the hidden games solved. */
+export const TERM = { on: false, buf: "", say: 0, auto: 0 };
+const TERM_COLS = 26, // what fits after the prompt
+  SECRETS = { mobile: false, maker: false, web: false, ai: false }; // a hidden game on each topic's face
 const dotted = (label, value) => `${label} ${".".repeat(Math.max(1, 18 - label.length - value.length))} ${value}`,
   termRow = start => [...dispLines.children].find(r => r.textContent.startsWith(start));
 function termCursor() {
-  let c = dispLines.querySelector(".cursor");
-  if (!c) {
-    c = document.createElement("span");
-    c.className = "cursor";
-  }
-  return c;
+  return dispLines.querySelector(".cursor") || newCursor();
 }
 /* the prompt line, the cursor after what has been typed (its end, if it is long) */
 function termPrompt() {
@@ -465,15 +467,32 @@ function termRun() {
   clearTimeout(TERM.auto);
   TERM.buf = "";
   termPrompt();
-  if (cmd === "HAL") {
+  if (cmd === "HAL" && secretsLeft()) termSay(`> not yet: ${secretsLeft()} secrets left`, 3200);
+  else if (cmd === "HAL") {
     termSay("> opening the pod bay doors", 5000);
     select(HAL);
   } else termSay("> access denied", 2200);
 }
+const won = []; // who wants to know
+export const onSecret = fn => void won.push(fn);
 /* a hidden game is solved: one more secret on the screen */
-function secretFound(id) {
+export function secretFound(id) {
   if (!(id in SECRETS) || SECRETS[id]) return;
   SECRETS[id] = true;
+  for (const fn of won) fn(id);
+  secretsShow();
+}
+const secretsLeft = () => Object.values(SECRETS).filter(v => !v).length;
+/* ?safe in the address: as if the four games were won, one after the other, to try the last face */
+export async function secretsAll(gap) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  while (!TERM.on) await wait(200);
+  for (const id in SECRETS) {
+    secretFound(id);
+    await wait(gap);
+  }
+}
+function secretsShow() {
   const n = Object.values(SECRETS).filter(Boolean).length,
     row = termRow("secrets");
   if (!row) return;

@@ -3,9 +3,12 @@
    whole page (dim: everything still shows), the game's clue warms up in
    the dark, then the lights come back and a surge runs through the
    copper. The dark is a canvas over the page; it lets what lights up
-   show through (the clue's own elements, under it), its glow spilling
+   show through (the clue's own parts, under it), its glow spilling
    around. Each game tells its own part of the story (see blackout()).
    ===================================================================== */
+import { eio, outlineOf, reduce } from "./core.js";
+import { wave } from "./board.js";
+
 const BO_DARK = 0.8, // how dark it gets
   BO_OUT = [
     [0, 0.85],
@@ -31,24 +34,26 @@ const BO_DARK = 0.8, // how dark it gets
     [0.54, 1],
   ]; // something warming up: its brightness through @keyframes flick (0.7 s, steps)
 const boStep = (keys, t) => keys.reduce((v, [k, a]) => (t >= k ? a : v), keys[0][1]);
-const BO = { cv: null, run: null };
+export const BO = { cv: null, run: null };
 /* g, the game's part:
    T, calm: ms after the win when the lights fail (out), the clue starts to light up (clue), the lights come back
      (back), and all is done (end); calm is for reduced motion (slow fades, no flicker)
    out(), clue(), back(): what happens on the face then
-   lit(): the elements lit so far: each shows through the dark (flickering while it has .flick)
+   lit(): the parts lit so far: each shows through the dark (flickering while it has .flick)
    glow: their light [r, g, b]; color: the surge's */
-function blackout(g) {
+export function blackout(g) {
   if (!BO.cv) {
-    BO.cv = div("bo-dark", document.body, {}, "canvas");
+    BO.cv = document.createElement("canvas");
+    BO.cv.className = "bo-dark";
     BO.cv.hidden = true;
+    document.body.appendChild(BO.cv);
   }
   blackoutStop();
   BO.run = { g, t0: performance.now(), T: reduce ? g.calm : g.T, did: {}, on: new Map() };
   BO.run.raf = requestAnimationFrame(boTick);
 }
 /* the power is back in a hurry (the face closes): no more dark */
-function blackoutStop() {
+export function blackoutStop() {
   if (!BO.run) return;
   cancelAnimationFrame(BO.run.raf);
   BO.run = null;
@@ -103,7 +108,7 @@ function boTick(now) {
   for (const el of B.on.keys()) if (!lit.includes(el)) B.on.delete(el);
   for (const el of lit) {
     if (!B.on.has(el)) B.on.set(el, now);
-    const q = el.getBoundingClientRect();
+    const q = outlineOf(el);
     if (!q.width) continue;
     const since = now - B.on.get(el),
       I = reduce

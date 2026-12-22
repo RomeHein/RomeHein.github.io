@@ -1,14 +1,20 @@
 /* =====================================================================
    ORIENTATION — the cube rolls over an edge so the clicked topic's face
-   comes up on top. Orientation is a quaternion, slerped in JS; each frame
-   we derive the camera & light vectors in the board's own frame (for
-   billboards and part lighting) and a shade for every face.
+   comes up on top. Orientation is a quaternion, slerped; each frame the
+   shaders get the cube's matrix, the light and the camera in the cube's
+   own frame, and a shade and a luminance for every face. What stands on
+   a face is up before the cube turns to it, and stays until it is out of
+   sight.
    ===================================================================== */
-const cube = $("#cube");
+import { ISO, YAW, qAxis, qMat, qSlerp, mv, mtv, rx, ry } from "./math.js";
+import { AT, DEPTH, VIEW, cubeLight, cubeRig, faces } from "./scene.js";
+import { build, mul, steps } from "./engine/mat.js";
+import { clock } from "./engine/motion.js";
+import { eio, hurry, reduce, tween, view } from "./core.js";
 
 /* target orientation for each state: the topic's face rolls up to the top */
-const HOME = [1, 0, 0, 0];
-const FACE_UP = {
+export const HOME = [1, 0, 0, 0];
+export const FACE_UP = {
   left: qAxis(0, 0, 1, 90),
   right: qAxis(0, 0, 1, -90),
   front: qAxis(1, 0, 0, 90),
@@ -23,187 +29,91 @@ const FACE_N = {
   left: [-1, 0, 0],
   right: [1, 0, 0],
 };
-const FACE_AX = {
-  front: [
-    [1, 0, 0],
-    [0, 1, 0],
-  ],
-  right: [
-    [0, 0, -1],
-    [0, 1, 0],
-  ],
-  back: [
-    [-1, 0, 0],
-    [0, 1, 0],
-  ],
-  left: [
-    [0, 0, 1],
-    [0, 1, 0],
-  ],
-};
-const faceEls = {};
-document.querySelectorAll(".cube .cf").forEach(f => (faceEls[f.dataset.face] = f));
-const board_ = document.getElementById("board");
-let Q = HOME,
-  anim = null;
-const AIGROUP = document.getElementById("aiGroup"),
-  MOBGROUP = document.getElementById("mobGroup"),
-  MAKGROUP = document.getElementById("makGroup"),
-  SWGROUP = document.getElementById("swGroup");
-
-/* Per frame: the cube transform, the ~30 camera-facing parts (direct inline values, no cascade) and the
-   face shading layers. The inherited lighting / dimming variables touch thousands of elements, so they are
-   only refreshed every few frames and once, exactly, when a roll lands. */
-const SHADE = {};
-for (const k in faceEls) {
-  const d = document.createElement("div"),
-    l = document.createElement("div");
-  d.className = "shade d";
-  l.className = "shade l";
-  faceEls[k].prepend(l);
-  faceEls[k].prepend(d);
-  SHADE[k] = { d, l };
+/* how much a face looks at the camera: 1 at rest, 0 on edge, less when it is turned away */
+const sight = (M, k) => rx(ry(mv(M, FACE_N[k]), YAW), ISO)[2] / Math.sin(-ISO);
+/* and of each face: how far what stands on it is out (0…1), until when the roll shows it, what waits until it is gone */
+for (const k in faces) {
+  const s = sight(qMat(HOME), k),
+    out = +(s > 0);
+  Object.assign(faces[k], { sight: s, out, until: 0, gone: null });
+  faces[k].stage.u.uStand.value.set(...FACE_N[k], out);
 }
-let BB = null,
-  qFrame = 0;
-function billboards() {
-  // camera-facing parts per surface frame: [elements, mapping from cube camera vector to that frame]
-  const pick = sel => [...document.querySelectorAll(sel)];
-  return [
-    { els: pick("#board .cyl, #board .lc-body, #board .led-cap"), map: c => [c[0], c[2], -c[1]] },
-    { els: pick("#aiGroup .cyl"), map: c => [c[0], c[1], c[2]] },
-    { els: pick("#mobGroup .cyl"), map: c => [c[2], c[1], -c[0]] },
-    {
-      els: pick("#makGroup .cyl, #makGroup .lc-body, #makGroup .mr-card, #makGroup .mk-items, #makGroup .mk-rocket"),
-      map: c => [-c[0], c[1], -c[2]],
-    },
-    { els: pick("#swGroup .cyl"), map: c => [-c[2], c[1], c[0]] },
-  ];
-}
-/* exact === true: refresh everything; otherwise `exact` is the roll progress (0…1) and each heavy group is
-   refreshed once, staggered mid-roll, so no single frame pays for all of them */
-let heavyDone = {};
-function applyQ(q, exact = true) {
+export let Q = HOME;
+let turning = null,
+  lift = 0; // how low the cube still is (the intro raises it)
+/* the cube's frame on screen; where a part of it is: mul(cubeRig.at, part.world) */
+export function applyQ(q = Q) {
   Q = q;
-  const M = qMat(q),
-    rig = `rotateX(${ISO / D2R}deg) rotateY(45deg) matrix3d(${M[0][0]},${M[1][0]},${M[2][0]},0,${M[0][1]},${M[1][1]},${M[2][1]},0,${M[0][2]},${M[1][2]},${M[2][2]},0,0,0,0,1)`,
-    gl = typeof GLX !== "undefined" && GLX.on,
-    dom = !gl || exact === true; // with WebGL drawing, the hidden DOM cube is only turned once a roll lands
-  if (dom) cube.style.transform = rig;
-  const cam = mtv(M, ry(rx([0, 0, 1], -ISO), -YAW)),
-    lig = mtv(M, ry([1, 0, 0], -YAW));
-  // camera-facing parts: set on the parts themselves
-  if (!BB) BB = billboards();
-  if (dom)
-    for (const g of BB) {
-      const v = g.map(cam),
-        sx = v[0].toFixed(3),
-        sy = v[1].toFixed(3),
-        sz = v[2].toFixed(3);
-      for (const el of g.els) {
-        const st = el.style;
-        st.setProperty("--vx", sx);
-        st.setProperty("--vy", sy);
-        st.setProperty("--vz", sz);
-      }
-    }
-  // face shading layers (two elements per face)
-  const lums = {},
-    shades = {};
-  for (const k in faceEls) {
+  const M = qMat(q);
+  cubeRig.set12(
+    mul(build(steps(`translate3d(${AT.cube[0]}px, ${AT.cube[1] + lift}px, ${DEPTH.cube}px) ${VIEW}`)), [
+      M[0][0], M[1][0], M[2][0], M[0][1], M[1][1], M[2][1], M[0][2], M[1][2], M[2][2], 0, 0, 0,
+    ]),
+  );
+  cubeLight.uCam.value.set(...mtv(M, ry(rx([0, 0, 1], -ISO), -YAW)));
+  cubeLight.uLight.value.set(...mtv(M, ry([1, 0, 0], -YAW)));
+  for (const k in faces) {
     const n = ry(mv(M, FACE_N[k]), YAW),
       up = Math.max(0, -n[1]),
-      lit = Math.min(1, Math.max(0, -1.25 * n[0])) * (1 - up);
-    shades[k] = [(1 - up) * (1 - lit), lit];
-    if (!gl) {
-      SHADE[k].d.style.opacity = shades[k][0].toFixed(3);
-      SHADE[k].l.style.opacity = shades[k][1].toFixed(3);
+      lit = Math.min(1, Math.max(0, -1.25 * n[0])) * (1 - up),
+      f = faces[k],
+      lum = Math.min(1, 0.42 + 0.58 * up + 0.38 * lit);
+    f.sight = sight(M, k);
+    f.stage.away = f.sight <= 0;
+    f.d.style.opacity = +((1 - up) * (1 - lit)).toFixed(3);
+    f.l.style.opacity = +lit.toFixed(3);
+    f.stage.u.uLum.value = lum < 0.985 ? lum : 1;
+  }
+  view.dirty = true;
+}
+/* the whole cube, `dy` lower */
+export function sinkCube(dy) {
+  lift = dy;
+  applyQ();
+}
+/* is a face in view? */
+export const seen = k => faces[k].sight > 0;
+/* what is drawn over a face without being hidden by the cube (light: pen.js) goes out as the face turns away: 1 … 0 */
+export const glance = k => Math.min(1, Math.max(0, 2 * faces[k].sight));
+
+/* ---------------- what stands on the faces ----------------
+   The tall parts of a face show past the cube's edges well before the face itself, and long after it. So a face is
+   drawn from before the roll that brings it into view until after the one that takes it away. Three faces are always
+   behind: at rest, nothing of them shows, what stands on them is down in the cube. It comes up behind the cube before
+   it starts to turn (bring), and goes down once the face is out of sight. */
+const UP = 400, // ms
+  DOWN = 380;
+let coming = null,
+  at = 1; // where the roll is, 0…1
+/* the next face to come up (null: none) */
+export const bring = k => void (coming = k);
+/* fn() as soon as a face is out of sight */
+export const whenGone = (k, fn) => void (faces[k].gone = fn);
+function standUp() {
+  for (const k in faces) {
+    const f = faces[k],
+      s = f.stage,
+      up = f.sight > 0 || f.until > at || k === coming;
+    if (k === coming && f.sight <= 0 && !turning && s.unpainted()) continue; // (it is painted first: stage.js, soon)
+    const o = reduce ? +up : up ? Math.min(1, f.out + clock.dt / UP) : Math.max(0, f.out - clock.dt / DOWN);
+    if (o !== f.out) {
+      f.out = o;
+      s.u.uStand.value.w = o * o * (3 - 2 * o);
+      view.dirty = true;
     }
-    lums[k] = Math.min(1, 0.42 + 0.58 * up + 0.38 * lit);
-  }
-  // WebGL draws the cube (js/gl): it takes these values instead of the CSS cascade below
-  if (gl) {
-    cull(M);
-    glxOrient(rig, cam, lig, lums, shades);
-    return;
-  }
-  // inherited lighting + dimming (expensive: they cascade through whole faces)
-  const setL = (el, lx, ly) => {
-    el.style.setProperty("--lx", lx.toFixed(3));
-    el.style.setProperty("--ly", ly.toFixed(3));
-  };
-  const dim = (el, lum) => {
-    el.style.setProperty("--lum", lum.toFixed(2));
-    el.classList.toggle("dim", lum < 0.985);
-  };
-  const groups = {
-    board: () => {
-      if (!cullState.top) setL(board_, lig[0], lig[2]);
-      for (const k of ["top", "bottom", "right", "back"]) if (!cullState[k]) dim(faceEls[k], lums[k]);
-    },
-    ai: () => {
-      if (cullState.front) return;
-      if (AIGROUP) {
-        setL(AIGROUP, lig[0], lig[1]);
-        dim(AIGROUP, lums.front);
-      }
-      dim(faceEls.front, lums.front);
-    },
-    sw: () => {
-      if (cullState.right) return;
-      if (SWGROUP) {
-        setL(SWGROUP, -lig[2], lig[1]);
-        dim(SWGROUP, lums.right);
-      }
-    },
-    mak: () => {
-      if (cullState.back) return;
-      if (MAKGROUP) {
-        setL(MAKGROUP, -lig[0], lig[1]);
-        dim(MAKGROUP, lums.back);
-      }
-    },
-    mob: () => {
-      if (cullState.left) return;
-      if (MOBGROUP) {
-        setL(MOBGROUP, lig[2], lig[1]);
-        dim(MOBGROUP, lums.left);
-      }
-      dim(faceEls.left, lums.left);
-    },
-  };
-  if (exact === true) {
-    cull(M);
-    for (const g in groups) groups[g]();
-    return;
-  }
-  if ((qFrame++ & 1) === 0) {
-    const order = ["board", "ai", "mob", "mak", "sw"];
-    groups[order[(qFrame >> 1) % 5]]();
-  } // one group every other frame
-  cull(M);
-}
-/* Three faces always point away from the camera: take them (and their 3D groups) out of rendering
-   entirely, so the browser neither lays them out, styles them nor runs their CSS animations.
-   Toggled only when a face crosses edge-on. */
-const cullState = {},
-  FACE_GROUP = { front: () => AIGROUP, left: () => MOBGROUP, back: () => MAKGROUP, right: () => SWGROUP };
-function cull(M) {
-  for (const k in faceEls) {
-    const hide = rx(ry(mv(M, FACE_N[k]), YAW), ISO)[2] <= -0.02;
-    if (cullState[k] === hide) continue;
-    cullState[k] = hide;
-    if (typeof GLX !== "undefined" && GLX.on) continue; // WebGL culls by itself: the DOM cube stays laid out for it
-    faceEls[k].classList.toggle("off", hide);
-    const g = FACE_GROUP[k] && FACE_GROUP[k]();
-    if (g) g.classList.toggle("off", hide);
-    if (!hide) faceEls[k].querySelectorAll(".fc-title").forEach(el => fitText(el, 26, 14)); // measured now that it is laid out
+    s.show(f.sight > 0 || o > 0);
+    if (f.gone && !s.visible) {
+      const fn = f.gone;
+      f.gone = null;
+      fn();
+    }
   }
 }
-/* During a roll only the face we leave and the face we go to keep animating; everything else
-   (other faces, the tower, the background cubes) pauses. The brain keeps being drawn while its face
-   is in view: it has to move with the cube. */
-const ROLL = { active: false, keep: new Set() };
+view.before.push(standUp);
+
+/* During a roll only the face we leave and the face we go to keep animating; the rest (other faces, the tower, the
+   background cubes) pauses. */
+export const ROLL = { active: false, keep: new Set() };
 function upFace(q) {
   const M = qMat(q);
   let best = "top",
@@ -217,57 +127,29 @@ function upFace(q) {
   }
   return best;
 }
-const FACE_GROUP_EL = { front: () => AIGROUP, left: () => MOBGROUP, back: () => MAKGROUP, right: () => SWGROUP };
-function rollingMode(on, target) {
-  ROLL.active = on;
-  document.body.classList.toggle("rolling", on);
-  if (on) ROLL.keep = new Set([upFace(Q), upFace(target)]);
-  for (const k in faceEls) {
-    const freeze = on && !ROLL.keep.has(k);
-    faceEls[k].classList.toggle("frozen", freeze);
-    const g = FACE_GROUP_EL[k] && FACE_GROUP_EL[k]();
-    if (g) g.classList.toggle("frozen", freeze);
-  }
-}
-function rollTo(target, dur = 1400) {
-  cancelAnimationFrame(anim);
-  rollingMode(true, target);
-  clearTimeout(ROLL.safety);
-  ROLL.safety = setTimeout(() => rollingMode(false), dur + 400); // never stay paused
+export function rollTo(target, dur = 1400) {
+  if (turning && turning.to === target) return turning.end; // it is on its way there
+  if (turning) turning.stop();
   if (reduce) {
     applyQ(target);
     return Promise.resolve();
   }
+  // how far into the roll each face is seen for the last time
+  for (const k in faces) faces[k].until = 0;
+  for (let i = 1; i <= 24; i++)
+    for (const k in faces) if (sight(qMat(qSlerp(Q, target, i / 24)), k) > 0) faces[k].until = i / 24;
+  at = 0;
+  ROLL.active = true;
+  ROLL.keep = new Set([upFace(Q), upFace(target)]);
+  hurry(dur + 100);
   const from = Q,
-    t0 = performance.now();
-  heavyDone = {};
-  const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  return new Promise(res => {
-    const step = now => {
-      const t = Math.min(1, (now - t0) / dur);
-      applyQ(qSlerp(from, target, ease(t)), t >= 1 ? true : t);
-      if (t >= 1) rollingMode(false);
-      if (t < 1) anim = requestAnimationFrame(step);
-      else res();
-    };
-    anim = requestAnimationFrame(step);
-  });
-}
-/* once a face is on top, turn its content so it reads upright (text running down-right, like the board labels) */
-function uprightTurn(face, q) {
-  const M = qMat(q),
-    [fx, fy] = FACE_AX[face];
-  let best = 0,
-    score = -Infinity;
-  for (let k = 0; k < 4; k++) {
-    const t = k * 90 * D2R,
-      up = fx.map((v, j) => Math.sin(t) * v - Math.cos(t) * fy[j]);
-    const w = rx(ry(mv(M, up), YAW), ISO),
-      sc = w[0] - w[1];
-    if (sc > score) {
-      score = sc;
-      best = k * 90;
+    my = (turning = tween(dur, t => applyQ(qSlerp(from, target, (at = t))), eio));
+  my.to = target;
+  return (my.end = my.then(done => {
+    if (turning === my) {
+      ROLL.active = false;
+      turning = null;
     }
-  }
-  return best;
+    return done;
+  }));
 }

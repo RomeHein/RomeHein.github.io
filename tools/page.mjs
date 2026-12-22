@@ -1,14 +1,17 @@
 /* =====================================================================
    PAGE — what the other tools share: the repository served on a free port,
    a browser, and the two versions of the site opened in it, "live" (the
-   DOM and CSS 3D site, at the root) and "new" (three/).
+   first one, in DOM and CSS 3D, read from the history) and "new".
    ===================================================================== */
 import http from "node:http";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 
-export const ROOT = resolve(import.meta.dirname, "../..");
+export const ROOT = resolve(import.meta.dirname, "..");
+const FIRST = "411d1d1"; // the last commit with the first version, served at /first/
+const first = path => execFileSync("git", ["show", `${FIRST}:${path}`], { cwd: ROOT, maxBuffer: 1 << 26, stdio: "pipe" });
 const TYPES = {
   html: "text/html",
   js: "text/javascript",
@@ -23,9 +26,14 @@ const TYPES = {
 export async function serve() {
   if (process.env.URL) return process.env.URL.replace(/\/$/, "");
   const server = http.createServer(async (req, res) => {
-    const path = decodeURIComponent(req.url.split("?")[0]),
-      file = join(ROOT, path.endsWith("/") ? path + "index.html" : path);
-    const body = file.startsWith(ROOT + sep) && (await readFile(file).catch(() => null));
+    const asked = decodeURIComponent(req.url.split("?")[0]),
+      path = asked.endsWith("/") ? asked + "index.html" : asked,
+      file = join(ROOT, path);
+    let body = null;
+    try {
+      if (path.startsWith("/first/")) body = first(path.slice(7));
+      else if (file.startsWith(ROOT + sep)) body = await readFile(file);
+    } catch {} // (not found)
     res.writeHead(body ? 200 : 404, { "content-type": TYPES[extname(file).slice(1)] || "application/octet-stream" });
     res.end(body || "");
   });
@@ -115,11 +123,11 @@ export async function open(
     await rewrite("**/js/intro.js", "  if (reduce) {\n    powerUp();", "  if (true) {\n    powerUp();");
   if (!intro && kind === "new")
     await rewrite(
-      "**/three/js/main.js",
+      "**/js/main.js",
       "await intro();",
       `const { clock } = await import("./engine/motion.js"); clock.still = true; await intro(); clock.still = ${calm};`,
     );
-  await page.goto(base + (kind === "live" ? "/" : "/three/"));
+  await page.goto(base + (kind === "live" ? "/first/" : "/"));
   await page.waitForFunction(
     () => document.readyState === "complete" && !document.body.classList.contains("intro"),
     null,
@@ -132,7 +140,7 @@ export async function open(
     page.evaluate(
       async ([code, arg, modules]) => {
         if (!modules) return (0, eval)(`(async arg => { ${code} })`)(arg);
-        const names = Object.assign({}, ...(await Promise.all(modules.map(m => import(`/three/js/${m}.js`)))));
+        const names = Object.assign({}, ...(await Promise.all(modules.map(m => import(`/js/${m}.js`)))));
         return new Function("arg", ...Object.keys(names), `return (async () => { ${code} })()`)(
           arg,
           ...Object.values(names),

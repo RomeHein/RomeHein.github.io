@@ -9,7 +9,20 @@
    complete, the holograms fade out and the power fails: in the dark,
    the display's letters light up again one after the other (see
    blackout.js), and the word stays on the display.
+   The road is drawn on a canvas, the phone's screen; the holograms are
+   lines and soft shapes of light (engine/pen.js), worked out each frame.
    ===================================================================== */
+import { box, capture, div, hurry, onFrame, px, reduce } from "../core.js";
+import { ISO, YAW, mv, qMat, rx, ry } from "../math.js";
+import { Q } from "../orientation.js";
+import { secretFound } from "../board.js";
+import { renderPanel } from "../panel.js";
+import { topic } from "../main.js";
+import { BO, blackout, blackoutStop } from "../blackout.js";
+import { Pen } from "../engine/pen.js";
+import { sharpness } from "../engine/view.js";
+import { MOB_UI, iconAt, mobClose, mobScreen, mobSetOn } from "./mobile.js";
+
 const RB_WORD = "SEVEN"; // placeholder: the number this face gives, spelled out
 const RBL = { x: 284, y: 464, w: 236, d: 86 }; // the controller bay (face coordinates), under the Attest button
 const RB_SCR = { x: 64, y: 104, z: 10.6, w: 164, h: 344 }; // the phone's screen on the face
@@ -17,14 +30,14 @@ const RB_SCR = { x: 64, y: 104, z: 10.6, w: 164, h: 344 }; // the phone's screen
    the rabbit's depth, how far ahead things appear, and how far the rabbit may run from the centre line */
 const RB_ROAD = { hy: 70, k: 274, half: 74, dr: 1.24, far: 13, reach: 0.78 };
 const RB_HS = 1.5; // hologram size, relative to the road
-const RB_COL = {
+export const RB_COL = {
   rabbit: [226, 244, 255],
   ear: [255, 150, 214],
   obst: [255, 79, 184],
   carrot: [255, 132, 30],
   leaf: [96, 236, 110],
 };
-const RB = {
+export const RB = {
   state: "off",
   active: false,
   s: 0.5,
@@ -46,7 +59,7 @@ const RB = {
   inv: 0,
   keys: { l: 0, r: 0 },
   solved: false,
-  raf: 0,
+  loop: false, // is it running?
   t: 0,
   runT: 0,
   rowN: 0,
@@ -65,7 +78,7 @@ const rbSY = d => RB_ROAD.hy + RB_ROAD.k / d;
 
 /* the controller: a bay in the board. Its roller shutter rolls back into the board and a console rises out of the
    cube: three mechanical keys (SPACE to jump, < and > to steer, each with its action written above) and the display */
-function rbBuildPad(g) {
+export function rbBuildPad(g) {
   const { x, y, w, d } = RBL;
   // a low housing around the bay (as tall as the LCDs next to it): the console waits inside, under a roller shutter
   const FH = 9,
@@ -104,7 +117,7 @@ function rbBuildPad(g) {
       if (e.button !== 0 || !RB.active) return;
       e.stopPropagation();
       e.preventDefault();
-      c.r.setPointerCapture(e.pointerId);
+      capture(c.r, e.pointerId);
       rbKeyVis(id, true);
       if (id === "sp") rbAction();
       else RB.keys[id] = 1;
@@ -122,22 +135,14 @@ function rbBuildPad(g) {
   const cells = div("rb-cells", lcd.t);
   RB.cells = cells;
   RB.lcd = [...RB_WORD].map(() => {
-    const b = document.createElement("b");
+    const b = div("", cells, null, "b");
     b.textContent = "_";
-    cells.appendChild(b);
     return b;
   });
   const led = div("rb-led", cs.t, { left: px(4), top: px(36) });
   // a roller shutter covers the bay; it rolls back into the board (clipped at the bay's edge)
   doors.innerHTML = `<div class="rb-shutter"></div>`;
   RB.pad = { con, doors, keys, led };
-  // markers for the hologram projection: the face's origin and its three axes
-  RB.mk = [
-    [0, 0, 0],
-    [100, 0, 0],
-    [0, 100, 0],
-    [0, 0, 100],
-  ].map(([a, b, c]) => div("rb-mk", g, { transform: `translate3d(${a - 0.5}px,${b - 0.5}px,${c}px)` }));
 }
 function rbKeyVis(id, down) {
   const k = RB.pad && RB.pad.keys[id];
@@ -189,15 +194,10 @@ function rbCellFx(i, cls) {
 }
 
 /* ---------------- the app: open, close, start ---------------- */
-function rbLaunch(ic) {
+export function rbLaunch(ic) {
   if (!MOB_UI.on || MOB_UI.open === "rabbit") return;
   mobClose(true);
-  const scr = MOB_UI.screen,
-    grid = scr.querySelector(".ps-grid"),
-    icon = ic.querySelector("i");
-  const ox = icon.offsetLeft + ic.offsetLeft + icon.offsetWidth / 2 + grid.offsetLeft,
-    oy = icon.offsetTop + ic.offsetTop + icon.offsetHeight / 2 + grid.offsetTop;
-  const v = div("ps-appview closed rb-view", scr, { transformOrigin: `${ox}px ${oy}px` });
+  const v = div("ps-appview closed rb-view", MOB_UI.screen, { transformOrigin: iconAt(ic) });
   v.innerHTML = `<div class="rb-game"><canvas></canvas></div><div class="pa-home" title="Home"></div>`;
   v.querySelector(".pa-home").addEventListener("click", e => {
     e.stopPropagation();
@@ -208,17 +208,16 @@ function rbLaunch(ic) {
     e.stopPropagation();
     if (RB.state === "intro" || RB.state === "done") rbAction();
   });
-  requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove("closed")));
+  onFrame(() => onFrame(() => v.classList.remove("closed")));
   MOB_UI.view = v;
   MOB_UI.open = "rabbit";
   mobScreen("app");
   mobSetOn(-1);
-  if (current === 0) renderPanel(0); // the side panel goes back to the list of apps
+  if (topic() === 0) renderPanel(0); // the side panel goes back to the list of apps
   rbStart(cv);
 }
 function rbStart(cv) {
-  const s = $("#world").getBoundingClientRect().width / 1440 || 1;
-  RB.cdpr = Math.min(3, Math.max(1.5, (devicePixelRatio || 1) * s * 1.5));
+  RB.cdpr = sharpness();
   cv.width = Math.round(RB_SCR.w * RB.cdpr);
   cv.height = Math.round(RB_SCR.h * RB.cdpr);
   RB.cv = cv;
@@ -248,7 +247,7 @@ function rbStart(cv) {
     RB.got = 0;
     rbCells();
   }
-  rbHoloSetup();
+  if (!RB.pen) RB.pen = new Pen(195, { sheet: true }); // over the cube
   clearTimeout(RB.ht);
   RB.ht = setTimeout(
     () => {
@@ -257,13 +256,14 @@ function rbStart(cv) {
     reduce ? 0 : 300,
   );
   RB.pad && RB.pad.led.classList.add("on");
-  if (!RB.raf) {
+  if (!RB.loop) {
     RB.last = 0;
-    RB.raf = requestAnimationFrame(rbLoop);
+    RB.loop = true;
+    onFrame(rbLoop);
   }
 }
 /* the app closes: the holograms collapse, the console goes back into the cube (at once if the face is leaving) */
-function rbStop(hard) {
+export function rbStop(hard) {
   if (BO.run && BO.run.g === RB_BLACKOUT) {
     blackoutStop();
     rbCellsLit();
@@ -276,7 +276,7 @@ function rbStop(hard) {
   RB.pad && RB.pad.led.classList.remove("on");
   if (hard) {
     RB.vis = 0;
-    if (RB.hctx) RB.hctx.clearRect(0, 0, RB.holo.width, RB.holo.height);
+    if (RB.pen) rbDark();
   }
 }
 function rbRun() {
@@ -343,9 +343,6 @@ addEventListener(
 addEventListener("blur", () => {
   RB.keys.l = RB.keys.r = 0;
   ["sp", "l", "r"].forEach(k => rbKeyVis(k, false));
-});
-addEventListener("resize", () => {
-  if (RB.active) rbHoloSetup();
 });
 
 /* ---------------- game ---------------- */
@@ -564,14 +561,14 @@ function rbLoop(now) {
   RB.last = now;
   rbUpdate(dt);
   if (RB.active && RB.cv && RB.cv.isConnected) rbScreen();
-  rbHolo();
   if (!RB.active && RB.vis < 0.01) {
     RB.vis = 0;
-    RB.raf = 0;
-    if (RB.hctx) RB.hctx.clearRect(0, 0, RB.holo.width, RB.holo.height);
-    return;
+    RB.loop = false;
+    return rbDark();
   }
-  RB.raf = requestAnimationFrame(rbLoop);
+  rbHolo();
+  if (RB.state === "run") hurry(100); // every frame of the display while somebody plays
+  onFrame(rbLoop);
 }
 
 /* ---------------- the phone's screen: sky, sun, the road ---------------- */
@@ -584,6 +581,7 @@ function rbScreen() {
     t = RB.t,
     hy = R.hy;
   c.setTransform(RB.cdpr, 0, 0, RB.cdpr, 0, 0);
+  RB.cv.touch(); // it is painted anew
   if (RB.dark) {
     c.fillStyle = "#000";
     c.fillRect(0, 0, W, H);
@@ -736,60 +734,17 @@ function rbScreen() {
 }
 
 /* ---------------- holograms: little 3D wireframes standing out of the screen ---------------- */
-/* the face → world projection is affine (orthographic camera): read it from four markers on the face */
-function rbAffine() {
-  const wr = $("#world").getBoundingClientRect(),
-    s = wr.width / 1440 || 1;
-  const pt = el => {
-    const r = el.getBoundingClientRect();
-    return [((r.left + r.right) / 2 - wr.left) / s, ((r.top + r.bottom) / 2 - wr.top) / s];
-  };
-  const [o, X, Y, Z] = RB.mk.map(pt),
-    dv = p => [(p[0] - o[0]) / 100, (p[1] - o[1]) / 100];
-  return { o, ax: dv(X), ay: dv(Y), az: dv(Z), s };
+/* the face → world projection: where its corner is, and where one unit along each of its axes goes */
+function rbAxes() {
+  const M = qMat(Q),
+    at = v => rx(ry(mv(M, v), YAW), ISO),
+    o = at([-280.5, -280, -280]);
+  return { o: [600 + o[0], 634 + o[1]], ax: at([0, 0, 1]), ay: at([0, 1, 0]), az: at([-1, 0, 0]) };
 }
-function rbHoloSetup() {
-  if (!RB.holo) {
-    RB.holo = document.createElement("canvas");
-    RB.holo.className = "rb-holo";
-    $("#world").appendChild(RB.holo);
-    RB.hctx = RB.holo.getContext("2d");
-  }
-  const A = rbAffine();
-  RB.aff = A;
-  const P = (x, y, z) => [
-    A.o[0] + x * A.ax[0] + y * A.ay[0] + z * A.az[0],
-    A.o[1] + x * A.ax[1] + y * A.ay[1] + z * A.az[1],
-  ];
-  const S = RB_SCR,
-    pts = [];
-  [
-    [S.x, S.y],
-    [S.x + S.w, S.y],
-    [S.x, S.y + S.h],
-    [S.x + S.w, S.y + S.h],
-  ].forEach(([x, y]) => {
-    pts.push(P(x, y, S.z));
-    pts.push(P(x, y, S.z + 120));
-  });
-  const m = 24,
-    x0 = Math.floor(Math.min(...pts.map(p => p[0])) - m),
-    y0 = Math.floor(Math.min(...pts.map(p => p[1])) - m);
-  const x1 = Math.ceil(Math.max(...pts.map(p => p[0])) + m),
-    y1 = Math.ceil(Math.max(...pts.map(p => p[1])) + m);
-  RB.hdpr = Math.min(3, Math.max(1.5, (devicePixelRatio || 1) * A.s * 1.25));
-  RB.hx = x0;
-  RB.hy = y0;
-  Object.assign(RB.holo.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: y1 - y0 + "px" });
-  RB.holo.width = Math.round((x1 - x0) * RB.hdpr);
-  RB.holo.height = Math.round((y1 - y0) * RB.hdpr);
-  const pc = document.createElement("canvas");
-  pc.width = 4;
-  pc.height = Math.max(3, Math.round(3 * RB.hdpr));
-  const px2 = pc.getContext("2d");
-  px2.fillStyle = "rgba(0,0,0,.32)";
-  px2.fillRect(0, 0, 4, Math.max(1, Math.round(RB.hdpr)));
-  RB.scan = RB.hctx.createPattern(pc, "repeat");
+/* no hologram at all */
+function rbDark() {
+  RB.pen.clear();
+  RB.pen.send();
 }
 /* shapes, in the hologram's own frame: x across the road, y down the road (away from the viewer), z up */
 function rbRot(p, o) {
@@ -907,8 +862,10 @@ function rbHull(P) {
   }
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
-/* draw one part: a soft filled silhouette (its convex hull) and the wireframe on top */
-function rbPart(c, M, lines, col, a, fill = 0.13) {
+/* draw one part: a soft filled silhouette (its convex hull) and the wireframe on top, both glowing (`sh`: in what
+   colour) */
+const RB_BLUR = 2.5; // the glow's reach (its deviation)
+export function rbPart(pen, M, lines, col, a, fill, sh = col) {
   if (a <= 0.01) return;
   const pts = [],
     pl = lines.map(l =>
@@ -918,22 +875,27 @@ function rbPart(c, M, lines, col, a, fill = 0.13) {
         return q;
       }),
     );
-  const [r, g, b] = col;
   if (fill > 0) {
     const h = rbHull(pts);
-    c.fillStyle = `rgba(${r},${g},${b},${(a * fill).toFixed(3)})`;
-    c.beginPath();
-    h.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
-    c.closePath();
-    c.fill();
+    pen.poly(h, [...col, a * fill]);
+    pen.haze(h, RB_BLUR, [...sh, a * fill]);
   }
-  c.strokeStyle = `rgba(${r},${g},${b},${Math.min(1, a * 0.85).toFixed(3)})`;
-  c.beginPath();
-  pl.forEach(l => l.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))));
-  c.stroke();
+  const ink = [...col, Math.min(1, a * 0.85)],
+    glow = [...sh, ink[3] * RB_GLOW];
+  for (const l of pl) {
+    pen.path(l, 0.65, ink);
+    // (its glow is too soft to show each corner of a ring)
+    const k = l.length > 6 ? 2 : 1;
+    for (let i = 0; i < l.length - 1; i += k) {
+      const p = l[i],
+        q = l[Math.min(l.length - 1, i + k)];
+      pen.glow(p[0], p[1], q[0], q[1], 0.65, RB_BLUR, glow);
+    }
+  }
 }
+const RB_GLOW = 0.8; // (lines that cross glow once)
 /* the white rabbit, running away from the viewer down the road */
-function rbRabbitParts(ph, air, idle) {
+export function rbRabbitParts(ph, air, idle) {
   const b = air ? 1.5 : idle ? 0.6 * Math.abs(Math.sin(ph * 0.5)) : 2.4 * Math.abs(Math.sin(ph)),
     k = air ? -1.2 : idle ? 0 : Math.sin(ph) * 2.2;
   const ear = air ? -0.55 : idle ? -0.12 + 0.08 * Math.sin(ph * 0.7) : -0.3 - 0.12 * Math.abs(Math.cos(ph));
@@ -966,20 +928,24 @@ function rbRabbitParts(ph, air, idle) {
   ];
 }
 function rbHolo() {
-  const c = RB.hctx;
-  if (!c) return;
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, RB.holo.width, RB.holo.height);
+  const pen = RB.pen;
+  pen.clear();
   const vis = RB.vis * RB.mat;
-  if (vis <= 0.005 || !RB.aff) return;
-  const A = RB.aff,
+  if (vis <= 0.005) return pen.send();
+  const A = rbAxes(),
     R = RB_ROAD,
     S = RB_SCR,
     t = RB.t;
-  c.setTransform(RB.hdpr, 0, 0, RB.hdpr, -RB.hx * RB.hdpr, -RB.hy * RB.hdpr);
-  c.globalCompositeOperation = "lighter";
-  c.lineWidth = 0.65;
-  c.lineJoin = "round";
+  let sh = RB_COL.rabbit; // the colour things glow in
+  // (it stands up to 120 px out of the phone's screen)
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
+    const x = S.x + (i & 1 ? S.w : 0),
+      y = S.y + (i & 2 ? S.h : 0),
+      z = S.z + (i & 4 ? 120 : 0);
+    return [0, 1].map(j => A.o[j] + x * A.ax[j] + y * A.ay[j] + z * A.az[j]);
+  });
+  pen.area(...[Math.min, Math.max].flatMap((f, i) => [0, 1].map(j => f(...corners.map(c => c[j])) + (i ? 24 : -24))));
+  pen.scan(Math.floor((t * 24) % 3) / 1.5, 0.32); // lines run down the whole hologram
   // an object standing on the road at (x, depth): its frame on the face, scaled by the perspective
   const frame = (x, d, lift = 0, sq = 1) => {
     const fx = S.x + rbSX(x, d),
@@ -1002,18 +968,20 @@ function rbHolo() {
   const glow = (F, r, col, a) => {
     // the light pool where the screen projects the hologram
     if (a <= 0.01) return;
-    const [cr, cg, cb] = col,
-      s = F.sc * r;
-    c.save();
-    c.transform(A.ax[0] * s, A.ax[1] * s, A.ay[0] * s * 0.9, A.ay[1] * s * 0.9, F.o[0], F.o[1]);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.38 * a).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(0, 0, 1, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
+    const s = F.sc * r,
+      N = 24,
+      edge = [];
+    for (let i = 0; i <= N; i++) {
+      const u = (i / N) * 2 * Math.PI,
+        x = Math.cos(u) * s,
+        y = Math.sin(u) * s * 0.9;
+      edge.push([F.o[0] + A.ax[0] * x + A.ay[0] * y, F.o[1] + A.ax[1] * x + A.ay[1] * y]);
+    }
+    for (const [c, k] of [
+      [col, 0.38],
+      [sh, 0.34],
+    ])
+      for (let i = 0; i < N; i++) pen.tri([...F.o, [...c, k * a]], [...edge[i], [...c, 0]], [...edge[i + 1], [...c, 0]]);
   };
   const fadeAll = RB.fade,
     sqAll = 0.25 + 0.75 * Math.sqrt(RB.fade),
@@ -1021,7 +989,6 @@ function rbHolo() {
   const items = RB.objs.map(o => ({ d: o.d, o }));
   items.push({ d: R.dr + 0.001, rabbit: true });
   items.sort((a, b) => b.d - a.d);
-  c.shadowBlur = 5 * RB.hdpr;
   for (const it of items) {
     if (it.rabbit) {
       const blink = RB.inv > 0 && Math.floor(t * 14) % 2 === 0 ? 0.35 : 1;
@@ -1033,8 +1000,8 @@ function rbHolo() {
       const parts = rbRabbitParts(RB.phase, RB.z > 0, RB.state !== "run");
       parts.forEach(([lines, col]) => {
         const cc = RB.hit > 0 ? [255, 120 + 100 * (1 - RB.hit), 210] : col;
-        c.shadowColor = `rgb(${cc})`;
-        rbPart(c, F.M, lines, cc, a, col === RB_COL.ear ? 0 : 0.2);
+        sh = cc;
+        rbPart(pen, F.M, lines, cc, a, col === RB_COL.ear ? 0 : 0.2);
       });
       continue;
     }
@@ -1064,9 +1031,9 @@ function rbHolo() {
         L = RB_COL.leaf,
         ro = { roll: 0.38, yaw };
       glow(frame(o.x, o.d, 0, sq), 9, C, a);
-      c.shadowColor = "rgb(255,132,30)";
+      sh = C;
       rbPart(
-        c,
+        pen,
         F.M,
         rbLathe(
           [
@@ -1084,7 +1051,7 @@ function rbHolo() {
         a,
         0.42,
       );
-      c.shadowColor = "rgb(96,236,110)";
+      sh = L;
       for (let k = 0; k < 4; k++) {
         const ang = (k / 4) * Math.PI * 2 + 0.3,
           dx = Math.cos(ang),
@@ -1103,18 +1070,18 @@ function rbHolo() {
             ro,
           ),
         );
-        rbPart(c, F.M, [leaf, [leaf[0], leaf[2]]], L, a, 0.5);
+        rbPart(pen, F.M, [leaf, [leaf[0], leaf[2]]], L, a, 0.5);
       }
       continue;
     }
     const F = frame(o.x + (o.sm != null ? (Math.random() - 0.5) * 0.03 : 0), o.d, lift, sq),
       C = RB_COL.obst;
     glow(F, o.kind === "hurdle" ? 17 : 8, C, a);
-    c.shadowColor = "rgb(255,79,184)";
+    sh = C;
     if (o.kind === "cone") {
-      rbPart(c, F.M, rbBox([0, 0, 0], 11, 11, 0.8), C, a, 0.1);
-      rbPart(c, F.M, rbCone([0, 0, 0.8], 4.6, 11.4), C, a, 0.16);
-      rbPart(c, F.M, [rbEll([0, 0, 6], [2.9, 2.9, 0.01], {}, 12)[1]], [255, 235, 250], a * 0.9, 0);
+      rbPart(pen, F.M, rbBox([0, 0, 0], 11, 11, 0.8), C, a, 0.1);
+      rbPart(pen, F.M, rbCone([0, 0, 0.8], 4.6, 11.4), C, a, 0.16);
+      rbPart(pen, F.M, [rbEll([0, 0, 6], [2.9, 2.9, 0.01], {}, 12)[1]], [255, 235, 250], a * 0.9, 0, C);
     } else if (o.kind === "crate") {
       const L = rbBox([0, 0, 0], 11, 11, 11);
       L.push(
@@ -1135,20 +1102,20 @@ function rbHolo() {
           [-5.5, -5.5, 11],
         ],
       );
-      rbPart(c, F.M, L, C, a, 0.14);
+      rbPart(pen, F.M, L, C, a, 0.14);
     } else {
-      rbPart(c, F.M, rbBox([-13, 0, 0], 1.8, 1.8, 10), C, a, 0.14);
-      rbPart(c, F.M, rbBox([13, 0, 0], 1.8, 1.8, 10), C, a, 0.14);
-      rbPart(c, F.M, rbBox([-13, 0, 0], 2, 6, 0.8), C, a, 0.1);
-      rbPart(c, F.M, rbBox([13, 0, 0], 2, 6, 0.8), C, a, 0.1);
-      rbPart(c, F.M, rbBox([0, 0, 6.6], 28, 1.2, 3.2), C, a, 0.22);
+      rbPart(pen, F.M, rbBox([-13, 0, 0], 1.8, 1.8, 10), C, a, 0.14);
+      rbPart(pen, F.M, rbBox([13, 0, 0], 1.8, 1.8, 10), C, a, 0.14);
+      rbPart(pen, F.M, rbBox([-13, 0, 0], 2, 6, 0.8), C, a, 0.1);
+      rbPart(pen, F.M, rbBox([13, 0, 0], 2, 6, 0.8), C, a, 0.1);
+      rbPart(pen, F.M, rbBox([0, 0, 6.6], 28, 1.2, 3.2), C, a, 0.22);
       const st = [];
       for (let i = -12; i < 12; i += 4)
         st.push([
           [i, -0.6, 6.6],
           [i + 2.4, -0.6, 9.8],
         ]);
-      rbPart(c, F.M, st, [255, 235, 250], a * 0.8, 0);
+      rbPart(pen, F.M, st, [255, 235, 250], a * 0.8, 0, C);
     }
   }
   // the crumbs of a carrot just eaten
@@ -1156,17 +1123,8 @@ function rbHolo() {
     const q = frame(p.x, p.d, p.z, 1).M([0, 0, 0]),
       col = p.leaf ? RB_COL.leaf : RB_COL.carrot,
       f = 1 - p.life / p.max;
-    c.shadowColor = `rgb(${col})`;
-    c.fillStyle = `rgba(${col},${(vis * f).toFixed(3)})`;
-    c.beginPath();
-    c.arc(q[0], q[1], 1.5 + 0.9 * f, 0, Math.PI * 2);
-    c.fill();
+    pen.disc(q[0], q[1], 1.5 + 0.9 * f, [...col, vis * f]);
+    pen.disc(q[0], q[1], 7.5, [...col, 0.24 * vis * f], [...col, 0], [...col, 0.12 * vis * f], 0.4); // its glow
   }
-  // scanlines across the whole hologram layer
-  c.shadowBlur = 0;
-  c.globalCompositeOperation = "destination-out";
-  c.setTransform(1, 0, 0, 1, 0, (Math.floor((t * 24) % 3) * RB.hdpr) / 1.5);
-  c.fillStyle = RB.scan;
-  c.fillRect(0, -6 * RB.hdpr, RB.holo.width, RB.holo.height + 12 * RB.hdpr);
-  c.globalCompositeOperation = "source-over";
+  pen.send();
 }

@@ -17,9 +17,19 @@
    goes out and the nixie tubes on the rabbit's console light up.
    All coordinates are in the stage frame (see maker.js).
    ===================================================================== */
+import { box, capture, cyl, div, hurry, onFrame, outlineOf, px, reduce, toWorld, view } from "../core.js";
+import { ISO } from "../math.js";
+import { faces } from "../scene.js";
+import { ROLL } from "../orientation.js";
+import { pathD, pushButton, secretFound, trimVia } from "../board.js";
+import { SCREW } from "../parts.js";
+import { BO, blackout, blackoutStop } from "../blackout.js";
+import { SW_MONO, mkG, mkWait, swFit } from "./kit.js";
+import { MK, MKL, holoFade, mkCraneGo, mkCraneSet, mkHook, mkOK, mkPlace, mkPlay, mkProject, mkQueueRocket, nameOnFace } from "./maker.js";
+
 const MR_WORD = "IBM"; // what the nixie tubes spell once the rabbit has its carrot
 /* the printer's catalogue, in the order the MODEL button goes through it */
-const MR_MODELS = [
+export const MR_MODELS = [
   { id: "rocket", name: "ROCKET" },
   { id: "carrot", name: "CARROT", kind: "carrot", h: 27.6 },
   { id: "head", name: "RABBIT · HEAD", kind: "rb", k: 2, pcb: "SENSORS" },
@@ -30,7 +40,7 @@ const MR_MODELS = [
 ];
 /* the rabbit, bottom to top, as boxes [x0, y0, z0, x1, y1, z1, class] in each part's own frame (x towards the
    nose, z up); h is where the next part sits. The LEDs light up once the part has its board, the eyes too. */
-const MR_RB = [
+export const MR_RB = [
   {
     name: "LEGS",
     h: 8,
@@ -74,7 +84,7 @@ const MR_RB = [
     ears: [-1, 3.6, 11.5], // where the ears stand (mirrored across), leaning back and out
   },
 ];
-const MR_EAR = [
+export const MR_EAR = [
   [-1.5, -2, 0, 1.5, 2, 13, "mk-hull"],
   [1.5, -1.2, 2.5, 2.1, 1.2, 11.5, "mk-trim"],
 ];
@@ -122,7 +132,7 @@ const MR_FIXED = [
 const MR_BELT = [189, 241, 221, 382, 12], // the printer's belt…
   MR_FENCED = [184, 241, 226, 387, 40]; // …while its fences are up
 const MR_REACH = [26, 116]; // how close to its mast, and how far, the crane can set a block down
-const MR = {
+export const MR = {
   sel: 0, // the model on show (the one PRINT prints)
   rbNext: 0, // the next part of the rabbit the printer accepts (they go on the pad from the bottom up)
   rbSt: [],
@@ -158,7 +168,6 @@ function mrDesk(st, [gx, gy, turn]) {
     g = mkG(st, gx, gy, turn ? `rotateZ(${turn}deg)` : ""),
     r = div("box mr-desk", g, { left: 0, top: 0, width: px(w), height: px(D) }),
     a = Math.atan2(hB - hL, ds);
-  g.style.setProperty("--R", 270 + turn + "deg");
   div("bx-s bx-back", r, { left: 0, top: 0, width: px(w), height: px(hB) });
   const front = div("bx-s bx-front", r, { left: 0, top: px(D - hL), width: px(w), height: px(hL) });
   div("bx-s bx-left", r, {
@@ -206,7 +215,7 @@ function mrLying(p, x0, x1, dia, zc, cls) {
   );
   return { body, caps };
 }
-function mrBuild(st) {
+export function mrBuild(st) {
   const { w, D, hL, ds } = MR_DESK,
     ly = ds + (D - ds) / 2; // the middle of a ledge
   // a name printed on a console in the face's own lettering (see nameOnFace), centred on x; a pilot lamp with its
@@ -227,18 +236,12 @@ function mrBuild(st) {
   // the printer's console: the model on show and how far its print has got; MODEL and PRINT
   const P = mrDesk(st, MR_CONS.printer);
   label(P.slope, w / 2, 2, 54, 12, "PRINTER", MR_AMBER);
-  MR.vfd = swFit(
-    div("", div("mr-vfd", P.slope, { left: "6px", top: "16px", width: px(w - 12), height: "11px" })),
-    MR_MODELS[0].name,
-    w - 20,
-    7.5,
-    { fam: SW_MONO, wt: 400, ls: 0.08 },
-  );
+  MR.vfd = div("", div("mr-vfd", P.slope, { left: "6px", top: "16px", width: px(w - 12), height: "11px" }));
   MR.bar = div("", div("mr-bar", P.slope, { left: "6px", top: "30.5px", width: px(w - 12), height: "3px" }));
   const btn = (x, cls, title, name, color, fn) => {
     cyl(P.r, x, ly, 21, 1.6, "mr-collar", hL);
     const k = cyl(P.r, x, ly, 16, 4.6, "mk-btn hint " + cls, hL + 1.6);
-    k.r.title = title;
+    k.r.setAttribute("title", title);
     pushButton([k.r], k, 2.2, fn);
     label(P.front, x, 0, 34, hL, name, color);
     return k;
@@ -264,7 +267,7 @@ function mrBuild(st) {
   );
   MR.joyBase = cyl(B.r, jx, ly, 14, 2.6, "mr-joy-boot mr-joy", hL + 1.6);
   MR.tilt = mkG(mkG(B.r, jx, ly, `translateZ(${hL + 4.2}px)`));
-  const shaft = cyl(MR.tilt, 0, 0, 2.8, 12, "mr-joy-shaft mr-joy", 0, { noTop: true });
+  const shaft = cyl(MR.tilt, 0, 0, 2.8, 10.8, "mr-joy-shaft mr-joy", 0, { noTop: true }); // (it ends inside the ball)
   div("mr-ball mr-joy", shaft.r, { left: "-5.1px", top: "-5.1px", width: "13px", height: "13px" });
   box(B.r, sx - 15, ly - 8, 30, 16, 2, "rb-sw", hL);
   const sp = box(B.r, sx - 14, ly - 7, 28, 14, 3.6, "rb-cap sp", hL + 2);
@@ -281,7 +284,7 @@ function mrBuild(st) {
       if (e.button !== 0 || !mrActive()) return;
       e.stopPropagation();
       e.preventDefault();
-      el.setPointerCapture(e.pointerId);
+      capture(el, e.pointerId);
       mrJump(true);
     });
     ["pointerup", "pointercancel"].forEach(ev => el.addEventListener(ev, () => mrJump(false)));
@@ -304,7 +307,6 @@ function mrBuild(st) {
   const base = box(gen, 0, 0, G.w, G.d, 4, "mr-gen-base");
   base.t.innerHTML = '<svg viewBox="0 0 10 16"><path d="M6.4 0 1 9h3.6L3.4 16 9 6.6H5.4Z"/></svg>';
   const dy = mkG(gen, G.dyn - G.x, 0, "rotateZ(90deg)"); // its x runs along the board's +y
-  dy.style.setProperty("--R", "0deg");
   [15, 35].forEach(x => box(dy, x, -9, 6, 18, 3, "mr-gen-foot", 4)); // cradle feet
   mrLying(dy, 12, 44, 22, zc, "mr-dyn");
   box(dy, 23, -5, 10, 10, 4, "mr-gen-tb", zc + 10); // terminal box
@@ -316,13 +318,11 @@ function mrBuild(st) {
   );
   MR.coil = mrCoil(gen, cx, cy, 4.2); // copper rings under a steel toroid: a little Tesla coil
   // its traces, from under the coil into the pad (the current runs up them when the rabbit is powered)
-  const NS = "http://www.w3.org/2000/svg",
-    svg = document.createElementNS(NS, "svg");
+  const svg = div("mr-power", st, null, "svg");
   svg.setAttribute("viewBox", "0 0 560 560");
-  svg.setAttribute("class", "mr-power");
   const d = MR_WIRES_X.map(x => `M${x} ${G.coil[1]} V${MKL.pad[1] + 29}`);
   svg.innerHTML =
-    d.map(p => `<path class="fx-tr" d="${p}"/>`).join("") + d.map(p => `<path class="mr-zap" d="${p}"/>`).join("");
+    d.map(p => `<path class="fx-tr" d="${p}"/>`).join("") + d.map(p => `<path class="mr-zap live" d="${p}"/>`).join("");
   st.insertBefore(svg, st.firstChild);
   MR.power = svg;
   MR.zaps = [...svg.querySelectorAll(".mr-zap")];
@@ -355,7 +355,7 @@ function mrBuild(st) {
   fence(x - 19, y1, x + 19, y1);
 
   MR.ghost = div("mr-ghost", st);
-  MR.ghost.hidden = true;
+  MR.ghost.style.display = "none";
   MR.catch = div("mr-catch", st);
   MR.catch.addEventListener("pointermove", e => mrAim(e.clientX, e.clientY));
   MR.catch.addEventListener("click", e => {
@@ -365,23 +365,21 @@ function mrBuild(st) {
   });
 }
 /* ---------------- round things drawn on cards: the nixie tubes, the generator's coil ---------------- */
-/* A card always faces the camera; what is drawn on it is a picture of a round object as the camera sees it (the
-   tower's tubes are drawn the same way). It stands on the object's lowest point on screen, the front of its base
-   (fwd in front of the axis, toward the camera), and leans back from there to face the camera: so it projects
-   exactly where the object stands, and never cuts into what the object stands on. x, y, z: the base's centre. */
+/* A card always faces the camera (--faces: 3); what is drawn on it is a picture of a round object as the camera sees
+   it (the tower's tubes are drawn the same way). Its foot is at the object's lowest point on screen, the front of its
+   base (fwd in front of the axis, toward the camera): it turns around its middle, which is set so that it shows
+   exactly where the object stands. What changes on it by itself (a glow) is a sheet of its own over the whole card.
+   x, y, z: the base's centre. */
 const MR_CE = Math.cos(ISO), // the camera's elevation over the face, once it is open: how a height shows on screen…
   MR_SE = Math.sin(-ISO); // …and how flat a level circle looks
-function mrCard(parent, x, y, z, W, H, fwd, cls) {
-  const c = div("mr-card " + cls, parent, {
+const mrCard = (parent, x, y, z, W, H, fwd, cls) =>
+  div("mr-card " + cls, parent, {
     left: px(x - W / 2),
-    top: px(y - H),
+    top: px(y - H / 2),
     width: px(W),
     height: px(H),
-    transformOrigin: "50% 100%",
+    transform: `translateZ(${z + (H / 2 - fwd * MR_SE) / MR_CE}px)`,
   });
-  c.style.transform = `translateZ(${z}px) rotateZ(var(--bb)) translateY(${fwd}px) rotateX(calc(var(--el) - 90deg))`;
-  return c;
-}
 /* a nixie tube standing in its socket: glass with straight sides, the half-ellipse of its base and a round dome
    with its tip; inside, the mesh anode, the dark digits and the letter; a glow inside the glass and around it once
    it is lit (as the tower's) */
@@ -396,26 +394,30 @@ function mrTube(parent, x, y, z, ch, k) {
     id = "mrnx" + k,
     vb = `viewBox="${-W / 2} ${-top} ${W} ${H}"`,
     side = `M${-r} 0V${-L}A${r} ${r} 0 0 1 ${r} ${-L}V0A${r} ${b} 0 0 1 ${-r} 0`;
-  const t = mrCard(parent, x, y, z, W, H, r, "mr-nx");
+  const t = mrCard(parent, x, y, z, W, H, r, "mr-nx"),
+    centre = `gradientUnits="userSpaceOnUse" cx="0" cy="${-glyph}"`;
+  // from the back: the glass and the far side of its foot, the light in it and around it, the mesh anode and the dark
+  // digit, the letter, what the glass reflects
   t.innerHTML =
     `<svg ${vb}><defs>` +
     `<linearGradient id="${id}f" x1="${-r}" x2="${r}" y1="0" y2="0" gradientUnits="userSpaceOnUse">` +
     '<stop offset="0" stop-color="#ffecdc" stop-opacity=".24"/><stop offset=".3" stop-color="#ffc8a0" stop-opacity=".06"/>' +
     '<stop offset=".62" stop-color="#ffb482" stop-opacity=".05"/><stop offset=".9" stop-color="#ffe2cd" stop-opacity=".2"/>' +
-    '<stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>' +
-    `<radialGradient id="${id}g" cx="0" cy="${-glyph}" r="${r * 0.95}" gradientUnits="userSpaceOnUse">` +
-    '<stop offset="0" stop-color="#ff9a3c" stop-opacity=".34"/><stop offset=".45" stop-color="#ff7a1a" stop-opacity=".14"/>' +
+    '<stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient></defs>' +
+    `<path d="${side}Z" fill="url(#${id}f)"/>` +
+    `<path d="M${-r} 0A${r} ${b} 0 0 1 ${r} 0" fill="none" stroke="rgba(255,225,205,.3)" stroke-width=".9"/></svg>` +
+    `<svg class="glow" ${vb}><defs>` +
+    `<radialGradient id="${id}g" r="${r * 0.95}" ${centre}>` +
+    '<stop offset="0" stop-color="#ff9a3c" stop-opacity=".31"/><stop offset=".45" stop-color="#ff7a1a" stop-opacity=".126"/>' +
     '<stop offset="1" stop-color="#ff6a00" stop-opacity="0"/></radialGradient>' +
-    `<radialGradient id="${id}b" cx="0" cy="${-glyph}" r="${r * 1.7}" gradientUnits="userSpaceOnUse">` +
+    `<radialGradient id="${id}b" r="${r * 1.7}" ${centre}>` +
     '<stop offset="0" stop-color="#ff8a24" stop-opacity=".26"/><stop offset=".5" stop-color="#ff6a10" stop-opacity=".08"/>' +
     '<stop offset="1" stop-color="#ff5a00" stop-opacity="0"/></radialGradient>' +
     `<clipPath id="${id}c"><path d="${side}Z"/></clipPath></defs>` +
-    `<circle class="bloom" cx="0" cy="${-glyph}" r="${r * 1.7}" fill="url(#${id}b)"/>` +
-    `<path d="${side}Z" fill="url(#${id}f)"/>` +
-    `<g clip-path="url(#${id}c)"><rect class="glow" x="${-r}" y="${-L - r}" width="${2 * r}" height="${L + r + b}" fill="url(#${id}g)"/>` +
-    `<path d="M${-r} 0A${r} ${b} 0 0 1 ${r} 0" fill="none" stroke="rgba(255,225,205,.3)" stroke-width=".9"/></g></svg>` +
-    `<i class="mesh"></i><span class="off">8</span><span class="lit">${ch}</span>` +
-    `<svg ${vb}><path d="${side}" fill="none" stroke="rgba(255,226,206,.45)" stroke-width="1"/>` +
+    `<circle cx="0" cy="${-glyph}" r="${r * 1.7}" fill="url(#${id}b)"/>` +
+    `<rect clip-path="url(#${id}c)" x="${-r}" y="${-L - r}" width="${2 * r}" height="${L + r + b}" fill="url(#${id}g)"/></svg>` +
+    `<div class="sheet"><i class="mesh"></i><span class="off">8</span></div><div class="sheet lit"><span>${ch}</span></div>` +
+    `<svg class="shine" ${vb}><path d="${side}" fill="none" stroke="rgba(255,226,206,.45)" stroke-width="1"/>` +
     `<path d="M${-r * 0.58} -2.5V${-L + 1}" stroke="rgba(255,255,255,.4)" stroke-width="2" stroke-linecap="round"/>` +
     `<path d="M${-r * 0.64} ${-L - r * 0.4}A${r * 0.78} ${r * 0.78} 0 0 1 ${-r * 0.08} ${-L - r * 0.76}" ` +
     'fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.7" stroke-linecap="round"/>' +
@@ -447,8 +449,13 @@ function mrCoil(parent, x, y, z) {
     H = top + fr * MR_SE + 0.5,
     e = (h, rx, ry, cls) =>
       `<ellipse class="${cls}" cx="0" cy="${(-h * MR_CE).toFixed(2)}" rx="${rx}" ry="${ry.toFixed(2)}"/>`;
+  const vb = `viewBox="${-W / 2} ${-top} ${W} ${H}"`;
+  // the charge, while it runs: a haze behind it
   let s =
-    `<svg viewBox="${-W / 2} ${-top} ${W} ${H}"><defs>` +
+    `<svg class="hot" ${vb}><defs><radialGradient id="mrhot"><stop offset="0" stop-color="#7ff3ff" stop-opacity=".55"/>` +
+    '<stop offset=".6" stop-color="#7ff3ff" stop-opacity=".15"/><stop offset="1" stop-color="#7ff3ff" stop-opacity="0"/></radialGradient></defs>' +
+    `<ellipse cx="0" cy="${(-(hT * 0.6) * MR_CE).toFixed(2)}" rx="${TR + Tt + 8}" ry="${(hT * MR_CE * 0.8).toFixed(2)}" fill="url(#mrhot)"/></svg>` +
+    `<svg class="coil" ${vb}><defs>` +
     '<linearGradient id="mrcu" x1="0" x2="0" y1="0" y2="1">' +
     '<stop offset="0" stop-color="#ffcf94"/><stop offset=".3" stop-color="#e0904a"/><stop offset=".62" stop-color="#9a5420"/>' +
     '<stop offset=".7" stop-color="#ffc07a"/><stop offset=".82" stop-color="#d27a34"/><stop offset=".93" stop-color="#8a4515"/>' +
@@ -456,12 +463,7 @@ function mrCoil(parent, x, y, z) {
     '<linearGradient id="mrsteel" x1="0" x2="0" y1="0" y2="1">' +
     '<stop offset="0" stop-color="#f4f6ff"/><stop offset=".22" stop-color="#c3c8ea"/><stop offset=".45" stop-color="#8a90b8"/>' +
     '<stop offset=".62" stop-color="#e8ebfa"/><stop offset=".8" stop-color="#9aa1c8"/><stop offset="1" stop-color="#3e4370"/>' +
-    "</linearGradient>" +
-    '<radialGradient id="mrhot"><stop offset="0" stop-color="#7ff3ff" stop-opacity=".55"/>' +
-    '<stop offset=".6" stop-color="#7ff3ff" stop-opacity=".15"/><stop offset="1" stop-color="#7ff3ff" stop-opacity="0"/></radialGradient>' +
-    "</defs>";
-  // the charge, while it runs: a haze behind it
-  s += `<ellipse class="hot" cx="0" cy="${(-(hT * 0.6) * MR_CE).toFixed(2)}" rx="${TR + Tt + 8}" ry="${(hT * MR_CE * 0.8).toFixed(2)}" fill="url(#mrhot)"/>`;
+    "</linearGradient></defs>";
   // the foot: a short cylinder, its top lighter
   s += `<path class="foot" d="M${-fr} ${-fh * MR_CE}V0A${fr} ${fr * MR_SE} 0 0 0 ${fr} 0V${-fh * MR_CE}Z"/>`;
   s += e(fh, fr, fr * MR_SE, "foot-top");
@@ -475,15 +477,29 @@ function mrCoil(parent, x, y, z) {
   c.innerHTML = s + "</svg>";
   return { card: c, top: hT + Tt, torus: [hT, TR + Tt] };
 }
-/* the copper on the face that wires the consoles to the machines, by machine (PCB.faces.back tags it) */
+/* the copper on the face that wires the consoles to the machines, by machine (PCB.faces.back tags it): light laid over
+   the wall's own traces (trails.js) */
 function mrWires() {
-  const paths = document.querySelectorAll('.cube .side[data-face="back"] .face-svg .fx-tr'),
-    W = {};
-  PCB.faces.back.forEach((n, i) => n.m && paths[i] && (W[n.m] = W[n.m] || []).push(paths[i]));
+  const W = {},
+    svg = faces.back.wall.querySelector(".face-svg"),
+    of = PCB.faces.back.filter(n => n.m);
+  svg.insertAdjacentHTML(
+    "beforeend",
+    `<g>${of.map(n => `<path class="mr-wire live" d="${pathD(trimVia(n.p, n.vs, n.ve))}"/>`).join("")}</g>`,
+  );
+  svg.querySelectorAll(".mr-wire").forEach((el, i) => (W[of[i].m] = W[of[i].m] || []).push(el));
   return W;
 }
-/* back to a fresh factory (the face opens or closes); the items themselves go with the factory's leftovers */
-function mrReset() {
+/* the visitor leaves: nobody plays any more, the lights are back at once */
+export function mrStop() {
+  mrKeysUp();
+  if (BO.run && BO.run.g === MR_BLACKOUT) blackoutStop();
+  mrCatch(false);
+  MR.ghost.style.display = "none";
+}
+/* back to a fresh factory (this face is out of sight); the items themselves go with the factory's leftovers */
+export function mrReset() {
+  mrStop();
   Object.assign(MR, {
     sel: 0,
     rbNext: 0,
@@ -508,10 +524,6 @@ function mrReset() {
     switchT: 0,
     barP: -1,
   });
-  mrKeysUp();
-  if (BO.run && BO.run.g === MR_BLACKOUT) blackoutStop();
-  mrCatch(false);
-  MR.ghost.hidden = true;
   mrFences(false);
   MR.power.classList.remove("live");
   MR.gen.classList.remove("run");
@@ -523,21 +535,17 @@ function mrReset() {
 }
 const mrHint = on => [MR.bNext, MR.bGo].forEach(b => b.r.classList.toggle("hint", on)); // until the first press
 /* the printer's display: the model on show */
-function mrVfd() {
-  const el = MR.vfd;
-  el._fit.text = el.textContent = MR_MODELS[MR.sel].name;
-  swRefit(el);
-}
+const mrVfd = () => swFit(MR.vfd, MR_MODELS[MR.sel].name, MR_DESK.w - 20, 7.5, { fam: SW_MONO, wt: 400, ls: 0.08 });
 /* the desk follows the factory (every frame, while it is in view): the rabbit's lamps, the print's progress, and
    the copper to each machine, lit while that machine is at work */
-function mrDeskTick() {
+export function mrDeskTick() {
   const alive = !!(MR.rb && MR.rb.alive);
   MR.lampOn.classList.toggle("on", alive);
   MR.lampOff.classList.toggle("on", !alive);
   const job = MK.onBed && MK.onBed.job,
     p = job ? Math.round(job.st.p * 100) : MK.printed ? 100 : 0;
   if (p !== MR.barP) MR.bar.style.width = (MR.barP = p) + "%";
-  const on = MK.open, // all dark once the face closes
+  const on = MK.open, // all dark once the face is closed
     busy = {
       printer: on && !!(MK.onBed || MK.printed),
       fab: on && !!MK.flcd && MK.flcd.textContent !== "IDLE",
@@ -553,12 +561,12 @@ function mrDeskTick() {
     if (busy[k] !== MR.lit[k]) (MR.wires[k] || []).forEach(el => el.classList.toggle("mr-on", (MR.lit[k] = busy[k])));
 }
 /* the tower's display scrolls a hint while this face is open: what to do next */
-function mrHintText() {
-  if (!MK.open) return "";
+export function mrHintText() {
+  if (!MK.ready) return "";
   return MR.rb ? "GET THE CARROT" : "BUILD THE RABBIT";
 }
 /* a line on the hologram, under the model: pink for a refusal or a mishap, teal for news */
-function mrSay(txt, tone = "pink", sec = 3.2) {
+export function mrSay(txt, tone = "pink", sec = 3.2) {
   MR.msg = { txt, tone, until: performance.now() + sec * 1000 };
 }
 function mrNo(txt) {
@@ -575,7 +583,7 @@ function mrHoloBack() {
   holoFade(1, 700);
 }
 /* the fences come up (the carrot is on its way to the assembly machine) or go back into the board */
-function mrFences(on) {
+export function mrFences(on) {
   MR.fence = on;
   MR.fences.classList.toggle("up", on);
 }
@@ -666,9 +674,9 @@ const mrBox = (p, [x0, y0, z0, x1, y1, z1, cls]) => box(p, x0, y0, x1 - x0, y1 -
 function mrItem(cls, extra) {
   const g = div("mk-g " + cls, MK.items),
     in0 = mkG(g, 0, 0, "translateZ(.6px)");
-  return Object.assign({ g, in0, tops: [], bots: [], bays: [] }, extra(in0));
+  return Object.assign({ g, in0, tops: [], bots: [], seams: [], bays: [] }, extra(in0));
 }
-function mrMakePart(job) {
+export function mrMakePart(job) {
   if (job.kind === "rb") {
     const D = MR_RB[job.k];
     const it = mrItem("mr-part", in0 => {
@@ -687,7 +695,6 @@ function mrMakePart(job) {
     });
     // it travels facing the camera
     it.rot = 45;
-    it.g.style.setProperty("--R", "315deg");
     return it;
   }
   if (job.kind === "blk") {
@@ -729,17 +736,16 @@ function mrSolids() {
 }
 /* a point on the screen → the spot of the face under it (the camera is orthographic: invert the affine map) */
 function mrFloor(cx, cy) {
-  const wr = $("#world").getBoundingClientRect(),
-    s = wr.width / 1440 || 1,
-    M = qMat(Q),
-    o = mkProject(M, 280, 280, 0),
-    a = mkProject(M, 380, 280, 0),
-    b = mkProject(M, 280, 380, 0);
+  const [X, Y] = toWorld(cx, cy),
+    P = mkProject(),
+    o = P(280, 280, 0),
+    a = P(380, 280, 0),
+    b = P(280, 380, 0);
   const A = [a[0] - o[0], a[1] - o[1]],
     B = [b[0] - o[0], b[1] - o[1]],
     det = A[0] * B[1] - A[1] * B[0],
-    dx = (cx - wr.left) / s - o[0],
-    dy = (cy - wr.top) / s - o[1];
+    dx = X - o[0],
+    dy = Y - o[1];
   return [280 + (100 * (dx * B[1] - dy * B[0])) / det, 280 + (100 * (A[0] * dy - A[1] * dx)) / det];
 }
 function mrDropBad(x, y) {
@@ -763,7 +769,7 @@ function mrAim(cx, cy) {
   const [x, y] = mrFloor(cx, cy).map(Math.round);
   MR.aim = [x, y];
   MR.aimBad = mrDropBad(x, y);
-  MR.ghost.hidden = false;
+  MR.ghost.style.display = "";
   MR.ghost.classList.toggle("bad", !!MR.aimBad);
   MR.ghost.style.transform = `translate3d(${x - 11}px,${y - 11}px,.5px)`;
 }
@@ -784,13 +790,13 @@ function mrCraneToward(x, y, dt) {
   mkCraneSet(C.th + d * k, C.r + (r1 - C.r) * k, C.z);
 }
 /* the crane holds a block: it goes wherever the visitor clicks */
-async function mrPlace(gen, it) {
+export async function mrPlace(gen, it) {
   MR.placing = it; // the hologram asks for a spot meanwhile
   MR.drop = null;
   mrCatch(true);
   let last = performance.now();
   while (mkOK(gen) && !MR.drop) {
-    await new Promise(r => requestAnimationFrame(r));
+    await new Promise(onFrame);
     const now = performance.now();
     if (MR.aim) mrCraneToward(MR.aim[0], MR.aim[1], Math.min(0.05, (now - last) / 1000));
     last = now;
@@ -807,7 +813,7 @@ async function mrPlace(gen, it) {
   if (!mkOK(gen)) return false;
   MK.cr.hold = null;
   mkPlace(it, x, y, 0);
-  MR.ghost.hidden = true;
+  MR.ghost.style.display = "none";
   MR.blocks.push({ it, x, y });
   it.g.classList.add("grab");
   it.job.st.s = 4;
@@ -834,7 +840,7 @@ function mrGrab(b) {
   MR.req = b;
   mrSay("THE CRANE IS ON ITS WAY", "teal", 1.8);
 }
-async function mrRepick(gen) {
+export async function mrRepick(gen) {
   const b = MR.req,
     C = MK.cr;
   MR.req = null;
@@ -857,7 +863,7 @@ async function mrRepick(gen) {
 
 /* ---------------- the carrot ---------------- */
 /* the crane's magnet comes down on it and finds nothing to hold on to */
-async function mrCarrotTry(gen, it) {
+export async function mrCarrotTry(gen, it) {
   it.stuck = true;
   it.job.st.s = 4;
   if (!it.eaten) {
@@ -870,13 +876,13 @@ async function mrCarrotTry(gen, it) {
   return mkOK(gen);
 }
 /* the next part needs the lift: it takes the carrot back down into the machine */
-function mrCarrotLost(it) {
+export function mrCarrotLost(it) {
   if (MR.carrot === it) MR.carrot = null;
   it.job.st.done = "LOST IN THE MACHINE";
   mrSay("THE CARROT FELL BACK INTO THE MACHINE · PRINT IT LAST");
 }
 /* the rabbit stands on the assembly machine's trap: the lift must not move */
-function mrOnHatch() {
+export function mrOnHatch() {
   const R = MR.rb,
     q = 23 + MR_PHYS.r * 0.6;
   return !!R && R.z >= MKL.asmH - 3 && Math.abs(R.x - MKL.asm[0]) < q && Math.abs(R.y - MKL.asm[1]) < q;
@@ -884,7 +890,7 @@ function mrOnHatch() {
 
 /* ---------------- the rabbit ---------------- */
 /* its three parts are on the pad: they become one rabbit, which wakes up */
-async function mrBoot(gen) {
+export async function mrBoot(gen) {
   const [pdx, pdy] = MKL.pad,
     parts = MK.stack;
   MK.stack = [];
@@ -896,7 +902,6 @@ async function mrBoot(gen) {
   parts.forEach((it, i) => {
     body.appendChild(it.g);
     it.rot = 0;
-    it.g.style.removeProperty("--R");
     mkPlace(it, 0, 0, z - (i ? 0.6 : 0));
     z += it.h;
   });
@@ -950,7 +955,7 @@ const MR_COIL = 1700, // how long the coil sparks while it charges
   MR_ZAP = 1600; // how long the arcs into the rabbit last
 /* a jagged bolt between two points of the overlay: the straight line, broken again and again at a random point
    beside its middle; a wide glow under a bright core */
-function mrBolt(ctx, from, to, env, n = 5, w = 1) {
+function mrBolt(pen, from, to, env, n = 5, w = 1) {
   let pts = [from, to];
   for (let d = 0; d < n; d++)
     pts = pts.flatMap((q, j) => {
@@ -961,34 +966,17 @@ function mrBolt(ctx, from, to, env, n = 5, w = 1) {
         off = (Math.random() - 0.5) * 0.45;
       return [q, [(q[0] + r[0]) / 2 - dy * off, (q[1] + r[1]) / 2 + dx * off]];
     });
-  [
-    [5 * w, `rgba(127,243,255,${(0.28 * env).toFixed(3)})`],
-    [1.4 * w, `rgba(235,255,255,${(0.95 * env).toFixed(3)})`],
-  ].forEach(([lw, col]) => {
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = col;
-    ctx.beginPath();
-    pts.forEach((q, j) => (j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
-    ctx.stroke();
-  });
+  pen.ribbon(pts, 5 * w, [127, 243, 255, 0.28 * env]);
+  pen.ribbon(pts, 1.4 * w, [235, 255, 255, 0.95 * env]);
 }
-/* a soft glow around a point of the overlay */
-function mrGlow(ctx, c, r, a) {
-  const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], r);
-  g.addColorStop(0, `rgba(170,240,255,${a.toFixed(3)})`);
-  g.addColorStop(1, "rgba(120,200,255,0)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(c[0], c[1], r, 0, Math.PI * 2);
-  ctx.fill();
-}
-/* the power-up, on the factory's overlay (P projects a point of the board onto it): streamers off the coil's
+/* a soft glow around a point */
+const mrGlow = (pen, c, r, a) => pen.disc(c[0], c[1], r, [170, 240, 255, a], [120, 200, 255, 0]);
+/* the power-up (P: where a point of the board is on screen): streamers off the coil's
    toroid while the generator charges it, then bolts from the pad's rim up into the rabbit, the pad's lights
    flashing */
-function mrDrawZap(ctx, P, t) {
+export function mrDrawZap(pen, P, t) {
   const now = performance.now();
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
+  pen.add = true;
   if (MR.coilZ) {
     const k = (now - MR.coilZ) / MR_COIL,
       [cx, cy] = MR_GEN.coil,
@@ -997,7 +985,7 @@ function mrDrawZap(ctx, P, t) {
     if (k >= 1) MR.coilZ = 0;
     else {
       const env = Math.min(1, k * 2.5) * (1 - k ** 4); // it builds up, then hands over to the pad
-      mrGlow(ctx, P(cx, cy, z), 30, 0.3 * env);
+      mrGlow(pen, P(cx, cy, z), 30, 0.3 * env);
       // streamers off the toroid's rim, into the air
       for (let i = 0; i < 4; i++) {
         if (Math.random() > 0.25 + 0.6 * env) continue;
@@ -1005,7 +993,7 @@ function mrDrawZap(ctx, P, t) {
           b = a + (Math.random() - 0.5) * 0.9,
           d = rT + 7 + Math.random() * 10;
         mrBolt(
-          ctx,
+          pen,
           P(cx + rT * Math.cos(a), cy + rT * Math.sin(a), z),
           P(cx + d * Math.cos(b), cy + d * Math.sin(b), z + (Math.random() - 0.4) * 16),
           env,
@@ -1025,12 +1013,12 @@ function mrDrawZap(ctx, P, t) {
     } else {
       const env = Math.sin(Math.PI * Math.min(1, k * 1.05)); // in and out
       MK.padLights.forEach((l, i) => l.classList.toggle("on", (Math.floor(t * 14) + i) % 2 === 0));
-      mrGlow(ctx, P(px, py, z0 + 22), 64, 0.42 * env);
+      mrGlow(pen, P(px, py, z0 + 22), 64, 0.42 * env);
       for (let i = 0; i < 6; i++) {
         if (Math.random() > 0.2 + 0.7 * env) continue; // they flicker
         const a = Math.random() * Math.PI * 2;
         mrBolt(
-          ctx,
+          pen,
           P(px + 27 * Math.cos(a), py + 27 * Math.sin(a), z0),
           P(px + (Math.random() - 0.5) * 16, py + (Math.random() - 0.5) * 16, z0 + 6 + Math.random() * 38),
           env,
@@ -1038,7 +1026,7 @@ function mrDrawZap(ctx, P, t) {
       }
     }
   }
-  ctx.restore();
+  pen.add = false;
 }
 /* the joystick, held with the mouse or a finger: how far from its centre, on screen, gives the direction */
 function mrJoyDown(e) {
@@ -1046,10 +1034,10 @@ function mrJoyDown(e) {
   e.stopPropagation();
   e.preventDefault();
   const el = e.currentTarget,
-    r = MR.joyBase.r.getBoundingClientRect(),
+    r = outlineOf(MR.joyBase.r),
     c = [(r.left + r.right) / 2, (r.top + r.bottom) / 2],
-    full = 16 * ($("#world").getBoundingClientRect().width / 1440 || 1); // a full push, in screen pixels
-  el.setPointerCapture(e.pointerId);
+    full = 16 * view.s; // a full push, in screen pixels
+  capture(el, e.pointerId);
   const move = ev => {
     const dx = ev.clientX - c[0],
       dy = ev.clientY - c[1],
@@ -1076,10 +1064,10 @@ function mrJump(down) {
 }
 /* the arrow keys, turned into directions on the board: screen right and screen down, as seen right now */
 function mrScreenDirs() {
-  const M = qMat(Q),
-    o = mkProject(M, 280, 280, 0),
-    a = mkProject(M, 380, 280, 0),
-    b = mkProject(M, 280, 380, 0);
+  const P = mkProject(),
+    o = P(280, 280, 0),
+    a = P(380, 280, 0),
+    b = P(280, 380, 0);
   const A = [a[0] - o[0], a[1] - o[1]],
     B = [b[0] - o[0], b[1] - o[1]],
     det = A[0] * B[1] - A[1] * B[0];
@@ -1128,7 +1116,7 @@ function mrSupport(x, y, z) {
       top = s[4];
   return top;
 }
-function mrTick(dt) {
+export function mrTick(dt) {
   const R = MR.rb,
     K = MR.keys,
     F = MR_PHYS;
@@ -1183,17 +1171,13 @@ function mrTick(dt) {
   R.hd += dh * Math.min(1, dt * 12);
   R.ph = (mx || my) && !R.air ? R.ph + dt * 15 : 0; // little hops while it runs
   const c = MR.carrot;
-  if (c && !c.eaten && R.z >= MKL.asmH - 1 && Math.hypot(R.x - MKL.asm[0], R.y - MKL.asm[1]) < 13) mrWin(c);
+  if (c && !c.eaten && MK.ready && R.z >= MKL.asmH - 1 && Math.hypot(R.x - MKL.asm[0], R.y - MKL.asm[1]) < 13) mrWin(c);
+  if (mx || my || R.air || S) hurry(200); // somebody plays: every frame of the display
   mrDraw(R, sup, dt);
 }
 function mrDraw(R, sup, dt) {
-  const hop = R.ph ? Math.abs(Math.sin(R.ph)) * 2.6 : 0,
-    deg = Math.round(270 + (R.hd * 180) / Math.PI);
+  const hop = R.ph ? Math.abs(Math.sin(R.ph)) * 2.6 : 0;
   R.g.style.transform = `translate3d(${R.x.toFixed(1)}px,${R.y.toFixed(1)}px,${(R.z + hop).toFixed(1)}px) rotateZ(${R.hd.toFixed(3)}rad)`;
-  if (deg !== R.deg) {
-    R.deg = deg;
-    R.g.style.setProperty("--R", deg + "deg");
-  }
   // stretched on the way up, squashed when it lands
   const want = R.air ? (R.vz > 0 ? 1.1 : 0.98) : 1;
   if (R.land) {
@@ -1316,10 +1300,10 @@ addEventListener("blur", () => {
 });
 
 /* ---------------- the hologram, for every model but the rocket ---------------- */
-const MR_DIM = "rgba(127,243,255,.2)",
-  MR_LIT = "rgba(127,243,255,.95)",
-  MR_DONE = "rgba(220,252,255,1)",
-  MR_CUT = "rgba(255,181,71,.95)";
+const MR_DIM = [127, 243, 255, 0.2],
+  MR_LIT = [127, 243, 255, 0.95],
+  MR_DONE = [220, 252, 255, 1],
+  MR_CUT = [255, 181, 71, 0.95];
 /* a box's edges, as polylines (tf moves its corners) */
 function mrWire([x0, y0, z0, x1, y1, z1], tf = p => p) {
   const c = [
@@ -1350,12 +1334,13 @@ const MR_WIRES = MR_RB.map(D => {
     );
   return L;
 });
-/* H: the hologram's projection (PS(scale) → P), its line helper, the anchor of the labels, and time */
-function mrHolo(ctx, H) {
-  const { PS, line, t } = H,
+/* H: the hologram's projection (PS(scale) → P), its line helper, time, the captions of the rabbit's parts and how
+   bright the whole of it is right now */
+export function mrHolo(pen, H) {
+  const { PS, line, t, tags: words, alpha } = H,
     m = MR_MODELS[MR.sel],
     pulse = 0.35 + 0.3 * Math.sin(t * 5),
-    SEL = `rgba(127,243,255,${pulse.toFixed(2)})`;
+    SEL = [127, 243, 255, pulse];
   const draw = (P, lines, zb, col, w) =>
     lines.forEach(l =>
       line(
@@ -1369,13 +1354,14 @@ function mrHolo(ctx, H) {
   const prog = st => (st.s === 1 ? st.p : st.s >= 2 ? 1 : 0);
   let l1 = "PRESS PRINT",
     l2 = "";
+  if (m.kind !== "rb" || MR.rb) words.forEach(w => w.hide());
   if (m.kind === "rb") {
     // while it is being built, the rabbit is shown exploded into its three parts, each one named: the part on show
     // stands out (amber), the others are ghosts until they are printed
     const apart = !MR.rb,
       P = PS(apart ? 1.38 : 1.8),
-      HOT = `rgba(255,205,120,${(0.72 + 0.28 * Math.sin(t * 5)).toFixed(2)})`,
-      GHOST = "rgba(127,243,255,.13)",
+      HOT = [255, 205, 120, 0.72 + 0.28 * Math.sin(t * 5)],
+      GHOST = [127, 243, 255, 0.13],
       tags = [];
     let zb = 0;
     MR_RB.forEach((D, k) => {
@@ -1394,10 +1380,8 @@ function mrHolo(ctx, H) {
       zb += D.h + (apart ? 10 : 0);
     });
     // the parts' names, to the right of them, a leader line to each
-    ctx.font = "8px 'Share Tech Mono', monospace";
-    ctx.textAlign = "left";
-    tags.forEach(([[x, y], txt, on, done]) => {
-      const col = on ? HOT : done ? MR_DONE : "rgba(127,243,255,.45)";
+    tags.forEach(([[x, y], txt, on, done], i) => {
+      const col = on ? HOT : done ? MR_DONE : [127, 243, 255, 0.45];
       line(
         [
           [x + 20, y],
@@ -1406,18 +1390,9 @@ function mrHolo(ctx, H) {
         col,
         on ? 1.4 : 1,
       );
-      if (on) {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(x + 18, y);
-        ctx.lineTo(x + 23, y - 3);
-        ctx.lineTo(x + 23, y + 3);
-        ctx.fill();
-      }
-      ctx.fillStyle = col;
-      ctx.fillText(txt, x + 37, y + 3);
+      if (on) pen.tri([x + 18, y, col], [x + 23, y - 3, col], [x + 23, y + 3, col]);
+      words[i].show(txt, x + 37, y + 3, { color: `rgb(${col.slice(0, 3)})`, alpha: alpha * col[3] });
     });
-    ctx.textAlign = "center";
     const st = MR.rbSt[m.k];
     l1 = MR.rb
       ? "ONLINE"

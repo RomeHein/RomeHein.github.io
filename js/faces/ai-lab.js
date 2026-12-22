@@ -21,10 +21,15 @@
    cube's bottom, z up; the silo is at (280, 280). With the face on top, +x
    runs up-right on screen and +y down-right: the sides facing -x and +y show.
    ===================================================================== */
+import { box, cyl, div, eio, eout, px, reduce } from "../core.js";
+import { aiGroup, faces } from "../scene.js";
+import { AI_LINK, pathD } from "../board.js";
+import { AIST } from "./ai.js";
+
 /* the line starts half-way through: a package past two arms, a book under the blade, a prompt just out of the
    typewriter (the first one reaches the brain about six seconds in) */
 const AL_T0 = 5.1;
-const AL = {
+export const AL = {
   open: false, // the face is up (aiOpen)…
   run: false, // …and every machine has risen: the line runs
   t: AL_T0, // the line's clock (s)
@@ -46,7 +51,7 @@ const AL = {
   color: 0, // prompts accepted so far: the brain's colour
 };
 /* the brain's colours, in the order accepted prompts give them */
-const AL_COLORS = [
+export const AL_COLORS = [
   [255, 111, 216],
   [127, 243, 255],
   [176, 140, 255],
@@ -256,7 +261,7 @@ const AL_CU = {
     [506, 470, 26],
   ],
 };
-const alKeepPart = r => !AL_CU.parts.some(q => q.join() === r.join());
+export const alKeepPart = r => !AL_CU.parts.some(q => q.join() === r.join());
 (function alRewire() {
   const F = PCB.faces.front,
     near = (p, q) => Math.abs(p[0] - q[0]) < 0.06 && Math.abs(p[1] - q[1]) < 0.06,
@@ -300,12 +305,11 @@ const alTxt = (parent, text, cls, css) => {
 /* a topic's name, printed on its machine or on the board; it lights up while its project is open in the panel */
 const alName = (topic, el) => ((AL.names[topic] = AL.names[topic] || []).push(el), el);
 
-function buildAILab() {
-  const g = $("#aiGroup");
+export function buildAILab() {
+  const g = aiGroup;
   alCopper(g);
   const root = div("al-root", g);
   root.style.display = "none";
-  root.setAttribute("aria-hidden", "true"); // scenery: the panel says what each machine is
   AL.root = root;
   AL.items = alG(root); // what travels along the lines: packages, books and their chunks, sheets
   const mod = (key, depth, delay) => {
@@ -332,11 +336,8 @@ function buildAILab() {
 /* on the face, whether the machines are up or not: their footprints, the names of what is not a machine (the core,
    the arms), and the glow that runs along a named track when something goes through it */
 function alCopper(g) {
-  const NS = "http://www.w3.org/2000/svg",
-    s = document.createElementNS(NS, "svg");
+  const s = div("al-cu", g, null, "svg");
   s.setAttribute("viewBox", "0 0 560 560");
-  s.setAttribute("class", "al-cu");
-  s.setAttribute("aria-hidden", "true");
   const R = (x, y, w, h, r = 4) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`,
     kind = n => (/^(mcp|rag|judge)/.test(n) ? "brain" : n === "fb" ? "fb" : /^acc/.test(n) ? "acc" : "ctl");
   s.innerHTML =
@@ -345,23 +346,21 @@ function alCopper(g) {
     `<circle cx="${ALP.BIN[0]}" cy="${ALP.BIN[1]}" r="17"/></g>` +
     PCB.faces.front
       .filter(n => n.lab)
-      .map(n => `<path class="al-pk ${kind(n.lab)}" data-k="${n.lab}" d="${pathD(n.p)}"/>`)
+      .map(n => `<path class="al-pk live ${kind(n.lab)}" data-k="${n.lab}" d="${pathD(n.p)}"/>`)
       .join("");
   const silk = (x, y, text, topic) => {
-    const t = document.createElementNS(NS, "text");
+    const t = div("", s, null, "text");
     t.setAttribute("x", x);
     t.setAttribute("y", y);
     t.setAttribute("text-anchor", "middle");
     t.textContent = text;
-    s.appendChild(t);
     alName(topic, t);
   };
   silk(358, 424, "AGENTS", "AGENTS");
   silk(386, 548, "AUTOMATION", "AUTOMATION");
-  g.appendChild(s);
   s.querySelectorAll(".al-pk").forEach(el => (AL.tr[el.dataset.k] = { el, len: el.getTotalLength(), on: false }));
   // the lab's copper on the face itself (board.js draws PCB.faces.front in order): lit while the line runs
-  const paths = document.querySelectorAll('.cube .side[data-face="front"] .face-svg .fx-tr');
+  const paths = faces.front.wall.querySelectorAll(".face-svg .fx-tr");
   AL.cu = PCB.faces.front.map((n, i) => (n.lab || n.lead) && paths[i]).filter(Boolean);
 }
 
@@ -406,7 +405,7 @@ function alBuildMCP(mod) {
       width: px(rise),
       height: px(bay),
       transform: `translateZ(${fh}px) rotateY(-90deg)`,
-    }).style.setProperty("--b", "270deg");
+    });
   }
   // the header on its side the core's bus plugs into
   box(f, 258, 464, 7, 40, 5, "al-header");
@@ -454,7 +453,7 @@ function alBuildArm(parent, x, y) {
   box(wr, -3, -3, 6, 6, 3, "al-arm-j", -1.5);
   box(wr, -3.4, -1, 1.3, 2, 5, "al-metal", 1.5);
   box(wr, 2.1, -1, 1.3, 2, 5, "al-metal", 1.5);
-  const arm = { x, y, tt, sh, el, wr, R: null };
+  const arm = { x, y, tt, sh, el, wr };
   alArmPose(arm, [Math.PI, 14, 30]);
   return arm;
 }
@@ -471,12 +470,6 @@ function alArmPose(arm, [th, r, z]) {
   alT(arm.sh, `translateZ(7px) rotateY(${a.toFixed(3)}rad)`);
   alT(arm.el, `translateZ(${L1}px) rotateY(${(a2 - a).toFixed(3)}rad)`);
   alT(arm.wr, `translateZ(${L2}px) rotateY(${(Math.PI - a2).toFixed(3)}rad)`);
-  // the sides' light follows the turntable (a few degrees at a time: the variable cascades through the arm)
-  const deg = Math.round(th / D2R / 4) * 4;
-  if (arm.R !== deg) {
-    arm.R = deg;
-    arm.tt.style.setProperty("--R", deg + "deg");
-  }
 }
 
 /* ---------------- RAG: library, gantry, belt and cutter, hybrid index ---------------- */
@@ -690,14 +683,14 @@ function alHideItems() {
 
 /* ---------------- deploy / retract ---------------- */
 const AL_RISE = 1050; // the machines start rising this long after the roll begins: they come up as it lands
-function alOpen() {
+export function alOpen() {
   if (AL.open || !AL.root) return;
   AL.open = true;
   AL.openAt = performance.now();
   AL.busy = true;
   if (reduce) alSnap(1);
 }
-function alClose() {
+export function alClose() {
   if (!AL.open) return;
   AL.open = false;
   AL.busy = true;
@@ -717,7 +710,7 @@ function alSnap(lv) {
   });
 }
 /* every frame the AI face is in view (aiFrame): machines up or down, then the line */
-function alFrame(now, dt) {
+export function alFrame(now, dt) {
   if (!AL.root) return;
   if (AL.busy) {
     let up = true,
@@ -996,7 +989,7 @@ function alPrompts(t, P) {
   const C = ALP.C,
     TP = ALP_T,
     S = ALP.S,
-    [tx, ty] = ALP.TW,
+    [, ty] = ALP.TW,
     X = ALP.X,
     half = AL_SHEET.h / 2,
     kNow = Math.floor(t / C),

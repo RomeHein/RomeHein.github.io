@@ -1,5 +1,5 @@
 /* =====================================================================
-   MAKER FACE — a rocket factory that deploys out of the cube. The 3D printer
+   MAKER FACE — a rocket factory that comes out of the cube. The 3D printer
    prints the rocket section by section; the PCB fab etches, populates and
    solders a board for each one. Two arms put them on belts that meet at the
    assembly machine, which fits the board inside its section; a tower crane
@@ -8,8 +8,39 @@
    visitor can take it over and order other models (maker-rabbit.js).
    All coordinates are in the stage frame (the face turned upright).
    ===================================================================== */
-const MK = {
-  open: false,
+import { box, cyl, div, eio, eout, px, reduce, tween, view } from "../core.js";
+import { ISO, YAW, mv, qMat, rx, ry } from "../math.js";
+import { faces } from "../scene.js";
+import { Q, ROLL, glance, seen, whenGone } from "../orientation.js";
+import { eCap, smdC, smdR } from "../parts.js";
+import { Pen } from "../engine/pen.js";
+import { Caption, SW_MONO, during, mkG, mkWait, swFit } from "./kit.js";
+import {
+  MR,
+  MR_MODELS,
+  MR_RB,
+  mrBoot,
+  mrBuild,
+  mrCarrotLost,
+  mrCarrotTry,
+  mrDeskTick,
+  mrDrawZap,
+  mrFences,
+  mrHolo,
+  mrMakePart,
+  mrOnHatch,
+  mrPlace,
+  mrRepick,
+  mrReset,
+  mrStop,
+  mrSay,
+  mrTick,
+} from "./maker-rabbit.js";
+
+export const MK = {
+  open: false, // the factory stands (from before the cube turns to it)…
+  ready: false, // …and works: the visitor can play
+  left: false, // the visitor has left, it is still in view
   gen: 0,
   arms: [],
   belts: [],
@@ -26,7 +57,7 @@ const MK = {
 /* One layout for the whole face (stage frame: the face turned upright; on screen +x runs down-right,
    +y down-left, the far corner (56, 56) is at the top). Printer on the left, PCB fab on the right, each
    with its arm and belt; the belts meet in a V at the assembly machine; the crane and the pad are behind. */
-const MKL = {
+export const MKL = {
   printer: [125, 410],
   fab: [410, 125],
   asm: [205, 205],
@@ -55,32 +86,15 @@ const MK_SECS = [
   { id: "AVIONICS", h: 30, pcb: "FLIGHT CPU" },
   { id: "NOSE", h: 32, pcb: "TELEMETRY" },
 ];
-const mkG = (parent, x = 0, y = 0, tr = "") => div("mk-g", parent, { left: px(x), top: px(y), transform: tr });
-/* promise-based tween, cancelled when the factory is torn down (generation changes) */
-function mkAnim(gen, dur, fn, ease = eio) {
-  return new Promise(res => {
-    if (reduce) {
-      fn(1);
-      return res();
-    }
-    const t0 = performance.now();
-    const step = now => {
-      if (gen !== MK.gen) return res();
-      const t = Math.min(1, (now - t0) / dur);
-      fn(ease(t));
-      t < 1 ? requestAnimationFrame(step) : res();
-    };
-    requestAnimationFrame(step);
-  });
-}
-const mkWait = (gen, ms) => new Promise(r => setTimeout(r, reduce ? 0 : ms));
-const mkOK = gen => gen === MK.gen;
+/* fn(0 → 1, eased) over `dur` ms, dropped when the factory is torn down (generation changes) */
+const mkAnim = (gen, dur, fn, ease = eio) => during(() => gen === MK.gen, dur, fn, ease);
+export const mkOK = gen => gen === MK.gen;
 async function mkUntil(gen, cond) {
   while (mkOK(gen) && !cond()) await new Promise(r => setTimeout(r, 60));
   return mkOK(gen);
 }
 /* where a loose item sits (stage frame); sz < 1 squashes it in height (a print in progress); it.rot turns it */
-function mkPlace(it, x, y, z, sz = 1) {
+export function mkPlace(it, x, y, z, sz = 1) {
   it.at = [x, y, z];
   it.g.style.transform =
     `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px)` +
@@ -113,7 +127,7 @@ const mkDoors = (ds, open) =>
   ds.forEach((d, i) => (d.style.transform = `translateZ(${d._z}px)` + (open ? ` rotateY(${i ? -100 : 100}deg)` : "")));
 const mkSt = (r, k) => (MK.st[r] = MK.st[r] || MK_SECS.map(() => ({ s: 0, p: 0, pcb: "" })))[k];
 /* a rocket's three sections go into the printer's queue, and their boards into the PCB fab's */
-function mkQueueRocket(r) {
+export function mkQueueRocket(r) {
   MK_SECS.forEach((S, k) => {
     const job = { kind: "sec", k, r, pcb: S.pcb, st: mkSt(r, k) };
     MK.jobs.push(job);
@@ -121,8 +135,8 @@ function mkQueueRocket(r) {
   });
 }
 
-function buildMaker() {
-  const root = $("#makGroup"),
+export function buildMaker() {
+  const root = faces.back.group,
     st = div("mk-stage", root);
   MK.stage = st;
   const [px0, py0] = MKL.printer,
@@ -240,7 +254,7 @@ function buildMaker() {
   // ---- the game's pieces (always on the face): the control desk, the pad's generator, the fences
   mrBuild(st);
 
-  // ---- tower crane: mast, slewing jib with trolley, cable and a magnet hook (the jib folds down to retract)
+  // ---- tower crane: mast, slewing jib with trolley, cable and a magnet hook (put away, the jib is folded along the mast)
   const J = MKL.jib,
     cr = mkG(st, cx0, cy0, "translateZ(-176px)");
   MK.crG = cr;
@@ -323,9 +337,8 @@ function buildMaker() {
 
   // ---- copper on the face: passives, filter capacitors, and the chips the consoles drive the line through
   const MP = PCB.makParts;
-  const pads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const pads = div("mob-pads", root, null, "svg");
   pads.setAttribute("viewBox", "0 0 560 560");
-  pads.setAttribute("class", "mob-pads");
   pads.innerHTML = [...MP.res, ...MP.cer]
     .map(([x1, y1, x2, y2]) =>
       x1 === x2
@@ -352,25 +365,16 @@ function buildMaker() {
     }
   });
 
-  // ---- 2D overlays: the hologram (moves with its lens) and the effects (sparks, laser, flame, smoke)
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const hc = document.createElement("canvas");
-  hc.className = "holo-overlay";
-  hc.width = hc.height = Math.round(300 * dpr);
-  $("#world").appendChild(hc);
-  const oc = document.createElement("canvas");
-  oc.className = "mk-overlay";
-  oc.width = Math.round(900 * dpr);
-  oc.height = Math.round(720 * dpr);
-  $("#world").appendChild(oc);
-  MK.holoCv = hc;
-  MK.holoCtx = hc.getContext("2d");
-  MK.ov = oc;
-  MK.ovCtx = oc.getContext("2d");
-  MK.holoDpr = dpr;
+  root.appendChild(st); // the machines come after the board's parts: what is behind glass shows through it
+
+  // ---- light drawn over the cube: the hologram and its lettering, then the effects (sparks, laser, flame, smoke)
+  MK.holo = new Pen(194);
+  MK.words = { title: new Caption(), l1: new Caption(), l2: new Caption(), msg: new Caption(), tags: MR_RB.map(() => new Caption("start", 100)) };
+  MK.light = new Pen(195);
+  view.before.push(mkTick);
 }
 /* a name printed on a machine face, sized to fit (see swFit) */
-function nameOnFace(face, text, color, w, max) {
+export function nameOnFace(face, text, color, w, max) {
   const n = div("sw-name", face);
   swFit(n, text, w, max, { ls: 0.1 });
   n.style.setProperty("--c", color);
@@ -382,12 +386,9 @@ function nameOnFace(face, text, color, w, max) {
 function mkArmAngles(arm, th, a, b, c) {
   arm.ang = [th, a, b, c];
   arm.tt.style.transform = `translateZ(11px) rotateZ(${th}rad)`;
-  arm.tt.style.setProperty("--R", (270 + (th * 180) / Math.PI).toFixed(1) + "deg");
   const deg = (th * 180) / Math.PI;
-  if (arm.rg) {
-    arm.rg.style.setProperty("--ga", deg.toFixed(1) + "deg");
-    arm.pg.style.setProperty("--ga", (-deg * 3).toFixed(1) + "deg");
-  }
+  arm.rg.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  arm.pg.style.transform = `rotate(${(-deg * 3).toFixed(1)}deg)`;
   arm.sh.style.transform = `translateZ(28px) rotateY(${a}rad)`;
   arm.el.style.transform = `translateZ(${MKL.L1}px) rotateY(${b}rad)`;
   arm.wr.style.transform = `translateZ(${MKL.L2}px) rotateY(${c}rad)`;
@@ -448,33 +449,43 @@ async function mkArmTransfer(gen, arm, it, src, dst, onPick, onLifted) {
 
 /* ---------------- 3D printer: prints the rocket's sections ---------------- */
 /* a section of the rocket: lavender printed shell, navy bands, pink trim, an open bay for its board.
-   The bay, the porthole and the bands sit on the camera-facing body, so they always face the viewer. On that
-   body the rim of a disc (seen at the iso angle) curves 9.2 px below its level: bands and seams are drawn as
-   arcs of that size, and nothing is placed in the top 9.2 px, which the section's own top covers. The whole
-   section floats 0.6 px above what it stands on, so its rounded bottom never shares a plane with it. */
+   The bay, the porthole and the bands are painted on the shell where it faces the camera, so they always face the
+   viewer (a body's picture hangs on its axis like a card: stage.js). There, the rim of a disc curves 9.2 px below its
+   level: bands and seams are arcs of that size, and nothing is placed in the top 9.2 px, which the lid covers. The
+   whole section floats 0.6 px above what it stands on, so it never shares a plane with it. */
 const MK_RIM = 9.2;
 function mkSection(k) {
   const S = MK_SECS[k],
     g = div("mk-g mk-sec mk-sec" + k, MK.items),
     in0 = mkG(g, 0, 0, "translateZ(.6px)"),
     shell = "mk-shell";
-  const bay = body => {
+  // the bay, and in front of the shell its LED, `up` px above the section's base
+  const bay = (body, up) => {
     const b = div("mk-bay", body);
-    b.innerHTML = '<i class="pcb"></i><i class="led"></i>';
-    return b;
+    div("pcb", b, null, "i");
+    return [b, div("mk-bayled", in0, { transform: `translateZ(${up + MK_RIM}px)` })];
   };
   const arc = (body, fromTop, cls) => div("mk-arc " + cls, body, { top: px(fromTop - MK_RIM) }); // a band / seam that follows the rim
+  // the seam under the lid's edge shows once another section stands on it; the foot's edge is a thin ring
+  const seam = body => {
+    const a = arc(body, 1.1, "seam");
+    a.style.visibility = "hidden";
+    return a;
+  };
+  const foot = c => div("cyl-bot", c.r);
   let tops = [],
     bays = [],
     bots = [],
+    seams = [],
     ant = null;
   if (k === 0) {
     cyl(in0, 0, 0, 13, 6, "mk-nozzle", 0, { noTop: true });
     const c = cyl(in0, 0, 0, 26, 24, shell, 6);
     tops.push(c.t);
-    bays.push(bay(c.body));
-    arc(c.body, 0, "seam");
+    bays = bay(c.body, 13.1);
+    seams.push(seam(c.body));
     arc(c.body, 2, "band");
+    foot(c);
     // four fins: lavender root, pink tip, swept top (separate pieces, so no two faces share a plane)
     const fin = (c, sn, r0, r1, z, h, cls) =>
       c
@@ -493,21 +504,24 @@ function mkSection(k) {
   } else if (k === 1) {
     const c = cyl(in0, 0, 0, 26, 30, shell, 0);
     tops.push(c.t);
-    bots.push(c.r.querySelector(".cyl-bot"));
+    bots.push(foot(c));
     div("mk-port", c.body);
-    bays.push(bay(c.body));
-    arc(c.body, 0, "seam");
+    bays = bay(c.body, 7.5);
+    seams.push(seam(c.body));
   } else {
+    // the nose: a short open can, and the cone's outline standing in it (a card across its axis, down to the can's
+    // near edge: the same shell all the way up)
     const c = cyl(in0, 0, 0, 26, 8, shell, 0, { noTop: true });
-    bots.push(c.r.querySelector(".cyl-bot"));
-    bays.push(bay(c.body));
-    arc(c.body, 0, "seam");
-    cyl(in0, 0, 0, 26, 24, shell + " mk-cone", 8, { noTop: true, noBot: true });
+    c.r.open = true;
+    bots.push(foot(c));
+    const cone = cyl(in0, 0, 0, 26, 24 + MK_RIM, shell + " mk-cone", 8 - MK_RIM, { noTop: true });
+    cone.r.open = true;
+    bays = bay(cone.body, 4);
     ant = mkG(in0, 0, 0, "scale3d(1,1,.01)");
     box(ant, -0.7, -0.7, 1.4, 1.4, 9, "mk-metal", 31);
     box(ant, -1.4, -1.4, 2.8, 2.8, 2, "mk-antled", 40);
   }
-  return { g, h: S.h, k, tops, bays, bots, ant };
+  return { g, h: S.h, k, tops, bays, bots, seams, ant };
 }
 /* the assembly machine has fitted the board: it shows in the bay, its LED runs, the nose gets its antenna */
 function mkFitted(it) {
@@ -524,7 +538,7 @@ function mkSetPose(q) {
   if (p) mkPlace(p, MKL.printer[0], MKL.printer[1] + q.y, 16, p.sz);
 }
 async function mkPrint(gen, part, st, dur = 5400) {
-  // glide from the parked / deployed pose to the start of the first layer (no jump)
+  // glide from the parked pose to the start of the first layer (no jump)
   const from = MK.pose || { z: 110, x: 0, y: 0 },
     start = { z: 35, x: 0, y: 10 };
   await mkAnim(gen, 700, t =>
@@ -844,7 +858,7 @@ async function mkAsmLoop(gen) {
     const z0 = H - part.h - 6;
     part.g.style.visibility = "";
     MK.asm.part = MK.asm.pcb = null; // the doorways are free again
-    const zTop = H + 0.3; // the platform stops just proud of the top (never level with it)
+    const zTop = H + 0.6; // the platform stops just proud of the pit (never level with it)
     await mkAnim(
       gen,
       900,
@@ -890,7 +904,7 @@ function mkCraneFold(f) {
   MK.cr.cjF.style.transform = `translateX(-7px) rotateY(${(-f * 90).toFixed(2)}deg)`;
   [MK.cr.hook, MK.cr.cable, MK.cr.trolley].forEach(e => (e.style.opacity = f > 0.02 ? 0 : 1));
 }
-function mkCraneSet(th, r, z) {
+export function mkCraneSet(th, r, z) {
   const C = MK.cr,
     J = MKL.jib,
     [mx, my] = MKL.crane;
@@ -898,7 +912,6 @@ function mkCraneSet(th, r, z) {
   C.r = r;
   C.z = z;
   C.slew.style.transform = `translateZ(${J}px) rotateZ(${th.toFixed(4)}rad)`;
-  C.slew.style.setProperty("--R", (270 + (th * 180) / Math.PI).toFixed(1) + "deg");
   const x = r - 7; // jib groups start at the mast edge (x = 7)
   C.trolley.style.transform = `translateX(${x.toFixed(1)}px)`;
   C.hook.style.transform = `translate3d(${x.toFixed(1)}px,0,${(z - J).toFixed(1)}px)`;
@@ -907,7 +920,7 @@ function mkCraneSet(th, r, z) {
   if (C.hold) mkPlace(C.hold, mx + r * Math.cos(th), my + r * Math.sin(th), z - C.hold.h);
 }
 /* swing (shortest way round), run the trolley and set the hook height together */
-function mkCraneGo(gen, x, y, z, dur) {
+export function mkCraneGo(gen, x, y, z, dur) {
   const C = MK.cr,
     [mx, my] = MKL.crane,
     th0 = C.th,
@@ -919,7 +932,7 @@ function mkCraneGo(gen, x, y, z, dur) {
   const r1 = Math.hypot(x - mx, y - my);
   return mkAnim(gen, dur, t => mkCraneSet(th0 + (th1 - th0) * t, r0 + (r1 - r0) * t, z0 + (z - z0) * t));
 }
-const mkHook = (gen, z, dur) => {
+export const mkHook = (gen, z, dur) => {
   const C = MK.cr,
     z0 = C.z;
   return mkAnim(gen, dur, t => mkCraneSet(C.th, C.r, z0 + (z - z0) * t));
@@ -965,8 +978,8 @@ async function mkCraneLoop(gen) {
     mkPlace(it, 0, 0, top - MKL.padH - (MK.stack.length ? 0.6 : 0));
     const below = MK.stack[MK.stack.length - 1]; // one continuous shell: no discs left inside the joint, just its seam
     if (below) {
-      below.tops.forEach(t => (t.style.visibility = "hidden"));
-      it.bots.forEach(t => (t.style.visibility = "hidden"));
+      [...below.tops, ...it.bots].forEach(t => (t.style.visibility = "hidden"));
+      below.seams.forEach(t => (t.style.visibility = ""));
     }
     MK.stack.push(it);
     it.job.st.s = 4;
@@ -1037,79 +1050,49 @@ async function mkLaunch(gen, r) {
   await mkWait(gen, 500);
 }
 
-/* ---------------- deploy / retract ---------------- */
-async function makOpen() {
+/* ---------------- in place, at work, put away ---------------- */
+/* every machine out of its hatch and ready, or back in the cube, the hatches closed: all at once, behind the cube */
+function mkStand(up) {
+  const down = up ? 0 : 1;
+  Object.values(MK.hatch).forEach(ds => mkDoors(ds, up));
+  mkDoors(MK.asmDoors, false);
+  MK.lift.style.transform = `translateZ(${MKL.asmH - 40}px)`;
+  MK.pr.style.transform = `translateZ(${-170 * down}px)`;
+  MK.fab.style.transform = `translateZ(${-80 * down}px)`;
+  MK.asmG.style.transform = `translateZ(${-(MKL.asmH + 8) * down}px)`;
+  MK.crG.style.transform = `translateZ(${-176 * down}px)`;
+  MK.belts.forEach(b => {
+    const k = up ? 1 : 0.01;
+    b.g.style.transform = `translateZ(${-14 * down}px) scale3d(${b.axis === "x" ? k : 1},${b.axis === "y" ? k : 1},1)`;
+  });
+  mkSetPose({ z: 110, x: 0, y: 0 });
+  mkFabPose({ x: 0, y: -14, d: 0 });
+  mkCraneFold(down);
+  mkCraneSet(-0.6, 40, MKL.jib - 20);
+  mkRocketZ(0);
+  MK.arms.forEach(arm => {
+    arm.ar.style.transform = `translateZ(${-160 * down}px)`;
+    if (up) mkArmTo(arm, arm.rest.slice());
+    else mkArmAngles(arm, 0, 0, 0, 0);
+  });
+}
+/* before the cube turns to it: a fresh factory, all of it standing */
+export function makSet() {
   if (MK.open) return;
   MK.open = true;
-  const gen = ++MK.gen;
-  Object.assign(MK, {
-    asm: { part: null, pcb: null, out: null },
-    printed: null,
-    boardOut: null,
-    onBed: null,
-    done: MK.n - 1,
-    stack: [],
-    burn: 0,
-    count: null,
-    launchR: 0,
-    fabTool: null,
-    jobs: [],
-    fabJobs: [],
-    mode: "auto",
-    ready: false, // the MODEL and PRINT buttons take orders once everything is deployed
-  });
+  MK.left = false;
+  MK.gen++;
+  MK.mode = "auto";
+  mkRecycle(true);
   mrReset();
-  MK.belts.forEach(b => {
-    b.busy = false;
-    b.wait = null;
-    b.run(false);
-  });
-  Object.values(MK.shutters).forEach(e => e.classList.remove("open"));
-  const rise = (g, from, dur) =>
-    mkAnim(gen, dur, t => (g.style.transform = `translateZ(${(from * (1 - t)).toFixed(1)}px)`), eout);
-  mkDoors(MK.hatch.printer, true);
-  mkDoors(MK.hatch.fab, true);
-  const printer = rise(MK.pr, -170, 1100),
-    fab = rise(MK.fab, -80, 900);
-  await mkWait(gen, 300);
-  mkDoors(MK.hatch.asm, true);
-  mkDoors(MK.hatch.crane, true);
-  rise(MK.asmG, -MKL.asmH - 8, 900);
-  const crane = rise(MK.crG, -176, 1100).then(() => mkAnim(gen, 700, t => mkCraneFold(1 - t), eout));
-  await mkWait(gen, 300);
-  MK.belts.forEach(b =>
-    mkAnim(
-      gen,
-      800,
-      t =>
-        (b.g.style.transform = `translateZ(${(-14 + 14 * Math.min(1, t * 3)).toFixed(1)}px) scale3d(${b.axis === "x" ? Math.max(0.01, t).toFixed(3) : 1},${b.axis === "y" ? Math.max(0.01, t).toFixed(3) : 1},1)`),
-      eout,
-    ),
-  );
-  await mkWait(gen, 200);
-  await Promise.all(
-    MK.arms.map(arm =>
-      mkAnim(
-        gen,
-        700,
-        t => {
-          arm.ar.style.transform = `translateZ(${(-160 + 160 * t).toFixed(1)}px)`;
-          mkArmAngles(arm, 0, 0, 0, 0);
-        },
-        eout,
-      ),
-    ),
-  );
-  await Promise.all(
-    MK.arms.map(arm => {
-      arm.P = [arm.x, arm.y, 39 + MKL.L1 + MKL.L2];
-      return mkArmMove(gen, arm, arm.rest, 600);
-    }),
-  );
-  await Promise.all([printer, fab, crane]);
-  if (!mkOK(gen)) return;
+  mkStand(true);
+}
+/* as it lands: the hologram boots, the line starts */
+export function makStart() {
+  if (!MK.open || MK.ready) return;
+  const gen = MK.gen;
   holoFade(1, 900);
-  MK.ready = true;
+  MK.ready = true; // the MODEL and PRINT buttons take orders
   mkAutoLoop(gen);
   mkLoops(gen);
 }
@@ -1149,80 +1132,39 @@ function mkLoops(gen) {
     },
   );
 }
-/* Exit in two phases. Phase 1 (in view, the cube waits for it): arms glide back to standing straight,
-   the machines go home, loose parts and the rocket fade, the hologram collapses. Phase 2 (during the
-   roll): everything sinks back into the cube and the hatches close. Returns once phase 1 is done. */
-function makClose() {
-  if (!MK.open) return Promise.resolve();
-  MK.open = false;
-  MK.ready = false;
-  const gen = ++MK.gen;
+/* leaving: the buttons and the game stop at once; the line goes on for as long as it is in view, then the factory is
+   put away */
+export function makClose() {
+  if (!MK.open) return;
+  MK.open = MK.ready = false;
+  MK.left = true;
   holoFade(0, 450);
-  mkRecycle();
-  mrReset();
-  const home = { z: 110, x: 0, y: 0 },
-    from = MK.pose || home,
-    f0 = { ...MK.fpose },
-    C = MK.cr,
-    c0 = [C.th, C.r, C.z];
-  const lift0 = MK.lift.style.transform;
-  const phase1 = Promise.all([
-    ...MK.arms.map(arm => {
-      const a0 = arm.ang || [0, 0, 0, 0];
-      return mkAnim(gen, 550, t => mkArmAngles(arm, ...a0.map(v => v * (1 - t))));
-    }),
-    mkAnim(gen, 550, t =>
-      mkSetPose({
-        z: from.z + (home.z - from.z) * t,
-        x: from.x + (home.x - from.x) * t,
-        y: from.y + (home.y - from.y) * t,
-      }),
-    ),
-    mkAnim(gen, 550, t => mkFabPose({ x: f0.x * (1 - t), y: f0.y + (-14 - f0.y) * t, d: f0.d * (1 - t) })),
-    mkAnim(gen, 550, t => {
-      mkCraneSet(c0[0] + (-0.6 - c0[0]) * t, c0[1] + (40 - c0[1]) * t, c0[2] + (MKL.jib - 20 - c0[2]) * t);
-      mkRocketZ(MK.rz * (1 - t));
-    }),
-  ]);
-  phase1.then(async () => {
-    if (!mkOK(gen)) return;
-    MK.pose = null;
-    MK.lift.style.transform = `translateZ(${MKL.asmH - 40}px)`;
-    mkDoors(MK.asmDoors, false);
-    mkRocketZ(0);
-    MK.arms.forEach(arm => mkAnim(gen, 500, t => (arm.ar.style.transform = `translateZ(${(-160 * t).toFixed(1)}px)`)));
-    MK.belts.forEach(b =>
-      mkAnim(
-        gen,
-        500,
-        t =>
-          (b.g.style.transform = `translateZ(${(-14 * t).toFixed(1)}px) scale3d(${b.axis === "x" ? Math.max(0.01, 1 - t).toFixed(3) : 1},${b.axis === "y" ? Math.max(0.01, 1 - t).toFixed(3) : 1},1)`),
-      ),
-    );
-    mkAnim(gen, 400, t => mkCraneFold(t)).then(() =>
-      mkAnim(gen, 600, t => (MK.crG.style.transform = `translateZ(${(-176 * t).toFixed(1)}px)`)),
-    );
-    mkAnim(gen, 600, t => {
-      MK.asmG.style.transform = `translateZ(${(-(MKL.asmH + 8) * t).toFixed(1)}px)`;
-      MK.fab.style.transform = `translateZ(${(-80 * t).toFixed(1)}px)`;
-    });
-    await mkAnim(gen, 700, t => (MK.pr.style.transform = `translateZ(${(-170 * t).toFixed(1)}px)`));
-    if (mkOK(gen)) Object.values(MK.hatch).forEach(ds => mkDoors(ds, false));
-  });
-  return phase1;
+  mrStop();
+  whenGone("back", mkAway);
 }
-/* whatever the factory was making fades away; the machines stay where they are */
-function mkRecycle() {
+function mkAway() {
+  if (!MK.left) return;
+  MK.left = false;
+  MK.gen++;
+  mkRecycle(true);
+  mrReset();
+  mkStand(false);
+}
+/* whatever the factory was making fades away (or is gone at once: `now`); the machines stay where they are */
+function mkRecycle(now) {
   const leftovers = [
     ...MK.items.children,
     ...MK.rocket.children,
     ...[...MK.fbed.children].filter(n => !n.classList.contains("box")),
   ];
-  leftovers.forEach(n => {
-    n.style.transition = "opacity .3s";
-    n.style.opacity = 0;
-  });
-  setTimeout(() => leftovers.forEach(n => n.remove()), 330);
+  if (now) leftovers.forEach(n => n.remove());
+  else {
+    leftovers.forEach(n => {
+      n.style.transition = "opacity .3s";
+      n.style.opacity = 0;
+    });
+    setTimeout(() => leftovers.forEach(n => n.remove()), 330);
+  }
   Object.assign(MK, {
     asm: { part: null, pcb: null, out: null },
     onBed: null,
@@ -1256,7 +1198,7 @@ function mkRecycle() {
 }
 /* the visitor takes the printer over: the rocket line stops (what it had going is recycled), the machines go
    back to their places, and from now on the factory makes what it is asked for */
-async function mkPlay() {
+export async function mkPlay() {
   if (MK.mode === "play") return;
   MK.mode = "play";
   const gen = ++MK.gen,
@@ -1276,83 +1218,66 @@ async function mkPlay() {
   if (mkOK(gen)) mkLoops(gen);
 }
 
-/* ---------------- overlays: the hologram, and the factory's light (laser, sparks, flame, smoke) ---------------- */
-/* stage point → screen (world) coordinates: stage turned 270° and scaled ×1.25 on the back face */
-function mkProject(M, sx, sy, sz) {
-  const dx = sx - 280,
-    dy = sy - 280,
-    fx = 280 + 1.25 * dy,
-    fy = 280 - 1.25 * dx,
-    fz = 1.25 * sz;
-  const w = rx(ry(mv(M, [-(fx - 280), fy - 280, -(280.5 + fz)]), YAW), ISO);
-  return [600 + w[0], 634 + w[1], w[2]];
+/* ---------------- light over the cube: the hologram, and the factory's (laser, sparks, flame, smoke) ---------------- */
+/* a point of the stage → where it is on screen (world coordinates), as the cube stands now: the stage is turned 270°
+   and scaled ×1.25 on the back face */
+export function mkProject() {
+  const M = qMat(Q),
+    at = v => rx(ry(mv(M, v), YAW), ISO),
+    X = at([0, -1.25, 0]),
+    Y = at([-1.25, 0, 0]),
+    Z = at([0, 0, -1.25]),
+    O = at([350, 350, -280.5]);
+  return (x, y, z) => [600 + O[0] + X[0] * x + Y[0] * y + Z[0] * z, 634 + O[1] + X[1] * x + Y[1] * y + Z[1] * z];
 }
 /* the hologram boots up out of the lens and collapses back into it */
-function holoFade(to, dur) {
-  const from = MK.holoOn || 0,
-    t0 = performance.now();
-  cancelAnimationFrame(MK.hf);
-  const step = now => {
-    const t = Math.min(1, (now - t0) / dur);
-    MK.holoOn = from + (to - from) * (to > from ? eout(t) : t * t);
-    if (t < 1) MK.hf = requestAnimationFrame(step);
-  };
-  MK.hf = requestAnimationFrame(step);
-  if (!MK.holoRAF) MK.holoRAF = requestAnimationFrame(holoTick);
+export function holoFade(to, dur) {
+  const from = MK.holoOn || 0;
+  if (MK.fading) MK.fading.stop();
+  MK.fading = tween(dur, t => (MK.holoOn = from + (to - from) * t), to > from ? eout : t => t * t);
 }
-function holoTick(now) {
-  const ctx = MK.holoCtx,
-    oc = MK.ovCtx,
-    dpr = MK.holoDpr,
-    t = now / 1000,
-    dt = Math.min(0.05, (now - (MK.tPrev || now)) / 1000);
+/* every frame: the rabbit once it is alive, the desk, and the light over the cube while this face is in view */
+function mkTick(now) {
+  const { holo, light, words } = MK,
+    dt = Math.min(0.05, (now - (MK.tPrev || now)) / 1000),
+    idle = !MK.open && (MK.holoOn || 0) <= 0.001 && !MK.fx.length;
+  if (idle && !holo.was && !light.was) return void (MK.tPrev = 0);
   MK.tPrev = now;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, MK.holoCv.width, MK.holoCv.height);
-  oc.setTransform(1, 0, 0, 1, 0, 0);
-  oc.clearRect(0, 0, MK.ov.width, MK.ov.height);
-  if (!MK.open && (MK.holoOn || 0) <= 0.001 && !MK.fx.length) {
-    MK.holoRAF = 0;
-    MK.tPrev = 0;
-    return;
+  if (MR.rb && (MK.open || MK.left)) mrTick(dt);
+  holo.clear();
+  light.clear();
+  let fade = 0;
+  if (!idle && seen("back") && (!ROLL.active || ROLL.keep.has("back"))) {
+    if (MK.open) mrDeskTick(); // the control desk's lamps follow the line
+    const P = mkProject(),
+      g = glance("back");
+    light.alpha = g;
+    mkDrawFx(light, P, now / 1000, dt);
+    fade = Math.min(1, MK.holoOn || 0) * g;
+    if (fade > 0) mkDrawHolo(holo, P, now, fade);
   }
-  MK.holoRAF = requestAnimationFrame(holoTick);
-  if (MR.rb && MK.open) mrTick(dt); // the rabbit, once it is alive
-  const M = qMat(Q),
-    vis = rx(ry(mv(M, [0, 0, -1]), YAW), ISO)[2] > 0.02;
-  if (!vis || (ROLL.active && !ROLL.keep.has("back"))) return;
-  if (MK.open) mrDeskTick(); // the control desk's lamps follow the line
-  oc.setTransform(dpr, 0, 0, dpr, -150 * dpr, 0);
-  mkDrawFx(oc, M, t, dt);
-  const fade = Math.min(1, MK.holoOn || 0);
-  if (fade <= 0) return;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  mkDrawHolo(ctx, M, t, fade);
+  if (fade <= 0) [words.title, words.l1, words.l2, words.msg, ...words.tags].forEach(w => w.hide());
+  holo.send();
+  light.send();
 }
 /* laser and sparks at the PCB fab, then the rocket's flame and its smoke */
-function mkDrawFx(ctx, M, t, dt) {
-  const P = (x, y, z) => mkProject(M, x, y, z),
-    FX = MK.fx;
+const FLAME = [
+  [0, [255, 255, 240, 1]],
+  [0.25, [255, 214, 120, 0.95]],
+  [0.6, [255, 111, 80, 0.6]],
+  [1, [255, 80, 160, 0]],
+];
+function mkDrawFx(pen, P, t, dt) {
+  const FX = MK.fx;
   if (MK.fabTool && MK.fabTip && !reduce) {
     const [x, y, z] = MK.fabTip,
       a = P(x, y, z),
       b = P(x, y, 20);
     if (MK.fabTool === "laser") {
-      ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(127,243,255,.9)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-      const g = ctx.createRadialGradient(b[0], b[1], 0, b[0], b[1], 9);
-      g.addColorStop(0, "rgba(230,255,255,.95)");
-      g.addColorStop(1, "rgba(127,243,255,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(b[0], b[1], 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = "source-over";
+      pen.add = true;
+      pen.line(a[0], a[1], b[0], b[1], 1.6, [127, 243, 255, 0.9]);
+      pen.disc(b[0], b[1], 9, [230, 255, 255, 0.95], [127, 243, 255, 0]);
+      pen.add = false;
     } else
       for (let k = 0; k < 2; k++) {
         const an = Math.random() * Math.PI * 2,
@@ -1364,19 +1289,8 @@ function mkDrawFx(ctx, M, t, dt) {
           max: 0.2 + Math.random() * 0.3,
         });
       }
-    if (MK.fabTool === "iron") {
-      const g = ctx.createRadialGradient(a[0], a[1], 0, a[0], a[1], 13);
-      g.addColorStop(0, "rgba(255,240,200,.9)");
-      g.addColorStop(0.3, "rgba(255,181,71,.5)");
-      g.addColorStop(1, "rgba(255,181,71,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(a[0], a[1], 13, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    if (MK.fabTool === "iron") pen.disc(a[0], a[1], 13, [255, 240, 200, 0.9], [255, 181, 71, 0], [255, 181, 71, 0.5], 0.3);
   }
-  ctx.lineCap = "round";
-  ctx.lineWidth = 1.3;
   for (let i = MK.sparks.length - 1; i >= 0; i--) {
     const s = MK.sparks[i];
     s.life += dt;
@@ -1389,11 +1303,7 @@ function mkDrawFx(ctx, M, t, dt) {
     for (let j = 0; j < 3; j++) s.p[j] += s.v[j] * dt;
     const b = P(...s.p),
       u = s.life / s.max;
-    ctx.strokeStyle = `rgba(255,${Math.round(235 - 90 * u)},${Math.round(190 - 150 * u)},${(1 - u).toFixed(2)})`;
-    ctx.beginPath();
-    ctx.moveTo(a[0], a[1]);
-    ctx.lineTo(b[0], b[1]);
-    ctx.stroke();
+    pen.line(a[0], a[1], b[0], b[1], 1.3, [255, 235 - 90 * u, 190 - 150 * u, 1 - u], 3);
   }
   // smoke: billows out over the pad at ignition, then a trail behind the rocket
   const [pdx, pdy] = MKL.pad,
@@ -1435,54 +1345,41 @@ function mkDrawFx(ctx, M, t, dt) {
     .forEach(s => {
       const q = P(...s.p),
         u = s.life / s.max,
-        r = s.r * 1.25,
         a = (u < 0.12 ? u / 0.12 : 1 - (u - 0.12) / 0.88) * 0.42;
-      const g = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], r);
-      g.addColorStop(0, `rgba(226,222,255,${a.toFixed(3)})`);
-      g.addColorStop(0.6, `rgba(180,172,232,${(a * 0.55).toFixed(3)})`);
-      g.addColorStop(1, "rgba(160,150,220,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(q[0], q[1], r, 0, Math.PI * 2);
-      ctx.fill();
+      pen.disc(q[0], q[1], s.r * 1.25, [226, 222, 255, a], [160, 150, 220, 0], [180, 172, 232, a * 0.55], 0.6);
     });
   if (MK.burn) {
-    const n = P(pdx, pdy, nz),
+    const [x, y] = P(pdx, pdy, nz),
       flick = 0.85 + 0.3 * Math.random(),
       L = ((MK.rz || 0) > 4 ? 64 : 34) * flick,
       W = 9 * flick;
-    ctx.globalCompositeOperation = "lighter";
-    const gl = ctx.createRadialGradient(n[0], n[1], 0, n[0], n[1], 70);
-    gl.addColorStop(0, "rgba(255,190,90,.55)");
-    gl.addColorStop(1, "rgba(255,120,60,0)");
-    ctx.fillStyle = gl;
-    ctx.beginPath();
-    ctx.arc(n[0], n[1], 70, 0, Math.PI * 2);
-    ctx.fill();
-    const g = ctx.createLinearGradient(n[0], n[1], n[0], n[1] + L);
-    g.addColorStop(0, "rgba(255,255,240,1)");
-    g.addColorStop(0.25, "rgba(255,214,120,.95)");
-    g.addColorStop(0.6, "rgba(255,111,80,.6)");
-    g.addColorStop(1, "rgba(255,80,160,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(n[0] - W, n[1]);
-    ctx.quadraticCurveTo(n[0] - W * 0.7, n[1] + L * 0.5, n[0], n[1] + L);
-    ctx.quadraticCurveTo(n[0] + W * 0.7, n[1] + L * 0.5, n[0] + W, n[1]);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
+    pen.add = true;
+    pen.disc(x, y, 70, [255, 190, 90, 0.55], [255, 120, 60, 0]);
+    // a tongue of fire, narrower and cooler row by row
+    const hue = s => {
+      const i = FLAME.findIndex(([at]) => at >= s),
+        [q, b] = FLAME[i],
+        [p, a] = FLAME[Math.max(0, i - 1)],
+        k = q > p ? (s - p) / (q - p) : 0;
+      return a.map((v, j) => v + (b[j] - v) * k);
+    };
+    pen.strip([0, 0.12, 0.25, 0.42, 0.6, 0.8, 1].map(s => [x - W * (1 - s) * (1 + 0.4 * s), x + W * (1 - s) * (1 + 0.4 * s), y + L * s, hue(s)]));
+    pen.add = false;
   }
-  if (MR.zap || MR.coilZ) mrDrawZap(ctx, P, t); // the rabbit taking power
+  if (MR.zap || MR.coilZ) mrDrawZap(pen, P, t); // the rabbit taking power
 }
 /* the blueprint of the model on the printer's display (the rocket's, unless the visitor picked another one):
    one wireframe per section, lit by how far it has got */
-function mkDrawHolo(ctx, M, t, fade) {
+const DIM = [127, 243, 255, 0.2],
+  LIT = [127, 243, 255, 0.95],
+  DONE = [220, 252, 255, 1],
+  PCBC = [255, 143, 217, 0.95],
+  CUT = [255, 181, 71, 0.95];
+function mkDrawHolo(pen, P0, now, fade) {
   const [HX, HY] = MKL.holo,
-    base = mkProject(M, HX, HY, 16),
-    now = performance.now();
-  MK.holoCv.style.transform = `translate(${(base[0] - 150).toFixed(1)}px,${(base[1] - 230).toFixed(1)}px)`;
-  ctx.translate(150 - base[0], 230 - base[1]);
+    base = P0(HX, HY, 16),
+    t = now / 1000,
+    W = MK.words;
   const rocket = MR_MODELS[MR.sel].id === "rocket",
     r = MK.launchR || (MK.stack.length === MK_SECS.length ? MK.done : MK.done + 1),
     sts = rocket ? MK_SECS.map((_, k) => mkSt(r, k)) : []; // a finished rocket stays on show until it leaves
@@ -1495,31 +1392,17 @@ function mkDrawHolo(ctx, M, t, fade) {
   const switching = now - MR.switchT < 260, // it glitches over to another model
     glitch = fade < 1 || switching ? (Math.random() < 0.35 ? 0.3 + Math.random() * 0.7 : 1) : 1,
     flick = (0.82 + 0.18 * Math.sin(t * 37) * Math.sin(t * 11)) * glitch;
-  const PS = s => (x, y, z) => mkProject(M, HX + s * (x * cy - y * sy), HY + s * (x * sy + y * cy), z0 + s * z),
+  const PS = s => (x, y, z) => P0(HX + s * (x * cy - y * sy), HY + s * (x * sy + y * cy), z0 + s * z),
     P = PS(S);
-  ctx.globalAlpha = fade * flick;
-  ctx.globalCompositeOperation = "lighter";
+  pen.alpha = fade * flick;
+  pen.add = true;
   // projection cone
-  const top = mkProject(M, HX, HY, z0 + S * 98),
-    l = mkProject(M, HX - 30 * grow, HY, z0),
-    rr = mkProject(M, HX + 30 * grow, HY, z0);
-  const cg = ctx.createLinearGradient(base[0], base[1], top[0], top[1]);
-  cg.addColorStop(0, "rgba(127,243,255,.32)");
-  cg.addColorStop(1, "rgba(127,243,255,0)");
-  ctx.fillStyle = cg;
-  ctx.beginPath();
-  ctx.moveTo(base[0], base[1]);
-  ctx.lineTo(l[0], l[1] - 50);
-  ctx.lineTo(rr[0], rr[1] - 50);
-  ctx.closePath();
-  ctx.fill();
-  const line = (pts, col, w = 1.2) => {
-    ctx.strokeStyle = col;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
-    ctx.stroke();
-  };
+  const top = P0(HX, HY, z0 + S * 98),
+    l = P0(HX - 30 * grow, HY, z0),
+    rr = P0(HX + 30 * grow, HY, z0),
+    glow = y => [127, 243, 255, 0.32 * Math.max(0, 1 - (base[1] - y) / (base[1] - top[1]))];
+  pen.tri([base[0], base[1], glow(base[1])], [l[0], l[1] - 50, glow(l[1] - 50)], [rr[0], rr[1] - 50, glow(rr[1] - 50)]);
+  const line = (pts, col, w = 1.2) => pen.path(pts, w, col);
   const ring = (rad, z, col, w) =>
     line(
       Array.from({ length: 25 }, (_, i) => {
@@ -1529,10 +1412,6 @@ function mkDrawHolo(ctx, M, t, fade) {
       col,
       w,
     );
-  const DIM = "rgba(127,243,255,.2)",
-    LIT = "rgba(127,243,255,.95)",
-    DONE = "rgba(220,252,255,1)",
-    PCBC = "rgba(255,143,217,.95)";
   let title, l1, l2;
   if (rocket) {
     let zb = 0;
@@ -1578,8 +1457,7 @@ function mkDrawHolo(ctx, M, t, fade) {
         silhouette(13, 13, zb, zb + 8);
         silhouette(13, 0, zb + 8, z1);
       }
-      if (s.s === 1)
-        ring(k === 2 && cut > zb + 8 ? 13 * (1 - (cut - zb - 8) / 24) : 13, cut, "rgba(255,181,71,.95)", 1.6);
+      if (s.s === 1) ring(k === 2 && cut > zb + 8 ? 13 * (1 - (cut - zb - 8) / 24) : 13, cut, CUT, 1.6);
       if (s.s >= 3) ring(14.5, zb + (k === 0 ? 21 : k === 1 ? 9 : 4), PCBC, 1.6);
       zb = z1;
     });
@@ -1599,47 +1477,34 @@ function mkDrawHolo(ctx, M, t, fade) {
               ? "PRESS PRINT"
               : "ASSEMBLY";
     l2 = MK.count != null ? "" : pk >= 0 ? `PCB ${MK_SECS[pk].pcb} · ${sts[pk].pcb}` : "";
-  } else ({ title, l1, l2 } = mrHolo(ctx, { PS, line, t }));
+  } else ({ title, l1, l2 } = mrHolo(pen, { PS, line, t, tags: W.tags, alpha: fade * flick }));
+  if (rocket) W.tags.forEach(w => w.hide());
   // labels, and a line for news
-  const tl = P(0, 0, 104),
+  const [x, y] = P(0, 0, 104),
+    alpha = fade * flick,
+    big = MK.count != null && rocket,
     msg =
       MR.msg && now < MR.msg.until
         ? MR.msg
         : MR.placing
           ? { txt: "CLICK THE BOARD TO SET IT DOWN", tone: "teal" }
           : null;
-  ctx.globalCompositeOperation = "source-over";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(127,243,255,.95)";
-  ctx.font = "9px 'Share Tech Mono', monospace";
-  ctx.fillText(title, tl[0], tl[1] - 22);
-  ctx.font = (MK.count != null && rocket ? "13px" : "8px") + " 'Share Tech Mono', monospace";
-  ctx.fillStyle = MK.count != null && rocket ? "#ffd6f4" : "rgba(127,243,255,.85)";
-  ctx.fillText(l1, tl[0], tl[1] - 10);
-  if (l2) {
-    ctx.font = "8px 'Share Tech Mono', monospace";
-    ctx.fillStyle = "rgba(255,179,239,.85)";
-    ctx.fillText(l2, tl[0], tl[1]);
-  }
-  if (msg) {
-    ctx.font = "8px 'Share Tech Mono', monospace";
-    ctx.fillStyle = msg.tone === "teal" ? "rgba(127,243,255,.95)" : "rgba(255,179,239,.95)";
-    ctx.fillText(msg.txt, tl[0], tl[1] + (l2 ? 11 : 0));
-  }
-  ctx.textAlign = "start";
-  ctx.globalAlpha = fade * 0.12;
-  ctx.fillStyle = "#7ff3ff";
-  for (let yy = -120 + ((t * 40) % 6); yy < 10; yy += 6) ctx.fillRect(base[0] - 60, base[1] + yy, 120, 1);
+  W.title.show(title, x, y - 22, { size: 9, color: "rgba(127,243,255,.95)", alpha });
+  W.l1.show(l1, x, y - 10, { size: big ? 13 : 8, color: big ? "#ffd6f4" : "rgba(127,243,255,.85)", alpha });
+  W.l2.show(l2, x, y, { color: "rgba(255,179,239,.85)", alpha });
+  W.msg.show(msg && msg.txt, x, y + (l2 ? 11 : 0), { color: msg && msg.tone === "teal" ? "rgba(127,243,255,.95)" : "rgba(255,179,239,.95)", alpha });
+  pen.add = false;
+  pen.alpha = fade * 0.12;
+  const CYAN = [127, 243, 255, 1];
+  for (let yy = -120 + ((t * 40) % 6); yy < 10; yy += 6) pen.rect(base[0] - 60, base[1] + yy, 120, 1, CYAN);
   if (fade < 1 || switching) {
     // boot / shutdown / switch glitch bands
-    ctx.globalAlpha = fade < 1 ? (1 - fade) * 0.8 : 0.5;
-    ctx.globalCompositeOperation = "lighter";
+    pen.alpha = fade < 1 ? (1 - fade) * 0.8 : 0.5;
+    pen.add = true;
     for (let k = 0; k < 3; k++) {
       const yy = base[1] - Math.random() * 110 * grow,
         w = 30 + Math.random() * 80;
-      ctx.fillRect(base[0] - w / 2 + (Math.random() - 0.5) * 20, yy, w, 1.5);
+      pen.rect(base[0] - w / 2 + (Math.random() - 0.5) * 20, yy, w, 1.5, CYAN);
     }
   }
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = "source-over";
 }

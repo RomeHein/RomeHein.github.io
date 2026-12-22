@@ -1,5 +1,5 @@
 /* =====================================================================
-   REPLAY — the same visit made on the live site and on the new build:
+   REPLAY — the same visit made on the first version and on this one:
    after each step, both have to say the same thing.
 
    node replay.mjs [panel] [phone] [maker]        all three by default
@@ -9,7 +9,7 @@
      maker   the maker face's game: the rabbit printed and assembled, two
              blocks placed, the carrot reached
    options: B=chrome|webkit|firefox  CALM=1 (less motion)
-            (the root's site is too slow in Firefox for its rabbit to jump
+            (the first version is too slow in Firefox for its rabbit to jump
             on time: there, only the new build finishes the maker's game)
    ===================================================================== */
 import { launch, open, serve } from "./page.mjs";

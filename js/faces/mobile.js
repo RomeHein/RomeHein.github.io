@@ -1,13 +1,22 @@
 /* =====================================================================
    MOBILE FACE — a smartphone built into the cube, and a column of retro
    buttons (one per project) that flip their label and launch the app.
-   Each app is redrawn at the phone's scale from the real one; opening it
+   Each app is redrawn at the phone's scale from the real one, in the same
+   markup and rules a page would use (css/parts/mobile.css); opening it
    also shows its details (and store links) in the side panel.
    ===================================================================== */
+import { box, cyl, div, onFrame, px, reduce } from "../core.js";
+import { faces } from "../scene.js";
+import { pressKnob, pushButton } from "../board.js";
+import { buttonBase, chamferBox, smdC, smdR } from "../parts.js";
+import { renderAppPanel, renderPanel } from "../panel.js";
+import { select, topic } from "../main.js";
+import { rbBuildPad, rbLaunch, rbStop } from "./rabbit.js";
+
 const RB_ICON = `<svg viewBox="0 0 32 32"><g fill="#fff"><ellipse cx="18.6" cy="7.6" rx="1.7" ry="5.4" transform="rotate(-14 18.6 7.6)"/><ellipse cx="22.4" cy="8" rx="1.7" ry="5.2" transform="rotate(12 22.4 8)"/>
   <ellipse cx="14.6" cy="21.8" rx="8.2" ry="6.4"/><circle cx="20.8" cy="15.4" r="4.7"/><circle cx="6.8" cy="20.6" r="2.4"/><ellipse cx="14.4" cy="27.8" rx="4.8" ry="1.6"/><ellipse cx="21.6" cy="27.6" rx="2.6" ry="1.3"/></g>
   <circle cx="22.7" cy="14.6" r=".85" fill="#ff4fb8"/><ellipse cx="19.4" cy="8.4" rx=".6" ry="3.4" transform="rotate(-14 19.4 8.4)" fill="#ffc2e6"/></svg>`;
-const MOB_UI = { screen: null, view: null, btns: [], on: false, pending: null, open: null };
+export const MOB_UI = { screen: null, view: null, btns: [], on: false, pending: null, open: null };
 const mobIcon = id => `background-image:url("${MOB_IMG[id]}")`;
 /* each app, redrawn at the phone's scale from the real thing (status bar included: the colours differ) */
 function mobDemo(app) {
@@ -51,8 +60,17 @@ function mobDemo(app) {
     <svg class="os-graph" viewBox="0 0 140 66" preserveAspectRatio="none">
       ${Array.from({ length: 11 }, (_, i) => `<line x1="${4 + i * 13.2}" y1="0" x2="${4 + i * 13.2}" y2="66" class="g"/>`).join("")}${[11, 26, 41, 56].map(y => `<line x1="4" y1="${y}" x2="136" y2="${y}" class="g"/>`).join("")}
       <rect x="66" y="0" width="8" height="66" class="band"/><line x1="70" y1="0" x2="70" y2="66" class="mid"/>
-      <path class="tr b" d="M30 9 H50 L56 6 M42 20 L60 21 L74 22 H136"/><path class="tr o" d="M108 23 H136"/>
-      <path class="tr b" d="M4 37 H72"/><path class="tr o" d="M4 40 H76"/>
+      ${[
+        ["b", "M30 9 H50 L56 6"],
+        ["b", "M42 20 L60 21 L74 22 H85"],
+        ["b", "M103 22 H136", 61], // (it goes on behind the E2)
+        ["o", "M108 23 H136"],
+        ["b", "M4 37 H72"],
+        ["o", "M4 40 H9"],
+        ["o", "M27 40 H76", 23],
+      ]
+        .map(([c, d, at = 0]) => `<path class="live tr ${c}" style="--at:${at}" d="${d}"/>`)
+        .join("")}
       <g class="tag"><rect x="56" y="3" width="16" height="9" rx="4"/><text x="64" y="10">G3</text><rect x="86" y="18" width="16" height="9" rx="4"/><text x="94" y="25">E2</text><rect x="10" y="40" width="16" height="9" rx="4"/><text x="18" y="47">D3</text></g></svg>
     <div class="os-lbl"><span>STRINGS</span><span class="auto">AUTO DETECT</span></div>
     <div class="os-head">
@@ -112,21 +130,37 @@ function mobDemo(app) {
     <div class="at-btn">Générer l'attestation</div>
     <div class="at-pdf"><div class="at-doc"><b>ATTESTATION DE DÉPLACEMENT DÉROGATOIRE</b><span>Jean Dupont · Achats</span><span>Fait le 24/03/2020 à 10:42</span><div class="at-qr">${qr}</div></div><div class="at-share">Partager · Imprimer</div></div></div>`;
 }
-function buildMobile() {
-  const g = $("#mobGroup"),
+/* the home screen's landscape: a grid lying on the ground, seen in perspective (a sheet of 295 × 138 px lines every
+   16 and 14 px, tilted by 58° and seen from 120 px) */
+function homeFloor() {
+  const W = 295.2,
+    H = 137.6,
+    c = Math.cos((58 * Math.PI) / 180),
+    s = Math.sin((58 * Math.PI) / 180),
+    P = (x, y) => {
+      const k = 120 / (120 - (y - H / 2) * s);
+      return `${(82 + (x - W / 2) * k).toFixed(2)} ${(302.7 + (y - H / 2) * c * k).toFixed(2)}`;
+    },
+    quad = (x0, y0, x1, y1) => `M${P(x0, y0)}L${P(x1, y0)}L${P(x1, y1)}L${P(x0, y1)}Z`;
+  let v = "",
+    h = "";
+  for (let x = 0; x < W; x += 16) v += quad(x, 0, x + 1, H);
+  for (let y = H; y > 30; y -= 14) h += quad(0, y - 1, W, y); // (too thin to show further away)
+  return `<svg class="ps-floor" viewBox="0 0 164 344"><path d="${v}"/><path d="${h}"/></svg>`;
+}
+export function buildMobile() {
+  const g = faces.left.group,
     MP = PCB.mobParts,
     L = PCB.mobLayout;
   // copper pads under the passives
-  const pads = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const pads = div("mob-pads", g, null, "svg");
   pads.setAttribute("viewBox", "0 0 560 560");
-  pads.setAttribute("class", "mob-pads");
   pads.innerHTML = [...MP.res, ...MP.cer]
     .map(
       ([x1, y1, x2, y2]) =>
         `<rect class="fx-pad" x="${x1 - 5}" y="${y1 - 1}" width="10" height="5"/><rect class="fx-pad" x="${x1 - 5}" y="${y2 - 4}" width="10" height="5"/>`,
     )
     .join("");
-  g.appendChild(pads);
   MP.res.forEach(r => smdR(g, ...r));
   MP.cer.forEach(r => smdC(g, ...r));
   MP.ic.forEach(o => {
@@ -157,10 +191,14 @@ function buildMobile() {
   box(g, ph.x - 3, 170, 4, 22, 6, "phone-key", 2);
   const scr = div("phone-screen off", g);
   MOB_UI.screen = scr;
+  // the body again around the screen, over it: its round corners
+  const rim = div("phone-rim", g, { left: px(ph.x), top: px(ph.y), width: px(ph.w), height: px(ph.h) }, "svg");
+  rim.setAttribute("viewBox", `0 0 ${ph.w} ${ph.h}`);
+  rim.innerHTML = phoneRim(ph.w, ph.h, 64 - ph.x, 104 - ph.y);
   scr.innerHTML = `<div class="ps-island"></div>
     <div class="ps-layer ps-off"></div>
     <div class="ps-layer ps-boot"><div class="logo">RC</div><div class="bar"><i></i></div></div>
-    <div class="ps-layer ps-home"><div class="ps-status"><span class="ps-time">9:41</span><span>▂▄▆ 5G ▮</span></div>
+    <div class="ps-layer ps-home">${homeFloor()}<div class="ps-status"><span class="ps-time">9:41</span><span>▂▄▆ 5G ▮</span></div>
       <div class="ps-clock"><b class="ps-time">9:41</b><span>MOBILE PROJECTS</span></div>
       <div class="ps-grid">${MOBILE_APPS.map((a, k) => `<div class="ps-app-ic" data-k="${k}" style="--ac:${a.ac}"><i class="img" style='${mobIcon(a.id)}'></i><span>${a.name}</span></div>`).join("")}<div class="ps-app-ic rb-ic"><i class="rb-icon">${RB_ICON}</i><span>Rabbit</span></div></div>
       <div class="ps-dots"><i></i><i></i></div></div>`;
@@ -184,7 +222,7 @@ function buildMobile() {
         top: 0,
         width: "560px",
         height: "560px",
-        transformStyle: "preserve-3d",
+        transform: "translateZ(0)",
         pointerEvents: "none",
       });
     wrap.style.setProperty("--ac", a.ac);
@@ -213,6 +251,18 @@ function buildMobile() {
       .querySelectorAll(".ps-time")
       .forEach(t => (t.textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0")));
   }, 10000);
+}
+/* the phone's body seen from above, less its screen: a frame that rounds the screen's corners (its own edge shows
+   around it, 2 px) */
+function phoneRim(w, h, x, y) {
+  const L = (w + h) / 2, // the length of a gradient at 135deg, from corner to corner
+    arc = (r, a, b) => `a${r} ${r} 0 0 1 ${a} ${b}`,
+    r = 19.4, // (half a pixel over the screen, to hide its edge)
+    screen = `M${x + 20} ${y + 0.6}h124${arc(r, r, r)}v304${arc(r, -r, r)}h-124${arc(r, -r, -r)}v-304${arc(r, r, -r)}Z`,
+    body = `M16 2H${w - 16}${arc(26, 14, 14)}V${h - 16}${arc(26, -14, 14)}H16${arc(26, -14, -14)}V16${arc(26, 14, -14)}Z`;
+  return `<defs><linearGradient id="phRim" gradientUnits="userSpaceOnUse" x1="${w / 2 - L / 2}" y1="${h / 2 - L / 2}" x2="${w / 2 + L / 2}" y2="${h / 2 + L / 2}">
+      <stop offset="0" stop-color="#2b2d63"/><stop offset=".4" stop-color="#15163a"/><stop offset="1" stop-color="#1d1f4d"/></linearGradient></defs>
+    <path d="${body}${screen}" fill="url(#phRim)" fill-rule="evenodd"/>`;
 }
 /* label flip: the whole card turns edge-on (squash + darken), swaps its face, and turns back */
 function flapTo(k, showStatus) {
@@ -246,19 +296,19 @@ function flapTo(k, showStatus) {
       }),
   );
 }
-function mobSetOn(k) {
+export function mobSetOn(k) {
   MOB_UI.btns.forEach((b, j) => {
     const on = j === k;
     b.classList.toggle("on", on);
     flapTo(j, on);
   });
 }
-function mobScreen(state) {
+export function mobScreen(state) {
   const s0 = MOB_UI.screen;
   s0.classList.remove("off", "boot", "home", "app");
   s0.classList.add(state);
 }
-function mobOn() {
+export function mobOn() {
   if (MOB_UI.on) return;
   MOB_UI.on = true;
   mobScreen("boot");
@@ -275,7 +325,7 @@ function mobOn() {
     reduce ? 0 : 1300,
   );
 }
-function mobOff() {
+export function mobOff() {
   if (!MOB_UI.on) return;
   MOB_UI.on = false;
   clearTimeout(MOB_UI.t);
@@ -283,11 +333,18 @@ function mobOff() {
   mobScreen("off");
   mobSetOn(-1);
 }
+/* the middle of an app's icon on the screen: where its view opens from */
+export function iconAt(ic) {
+  const icon = ic.querySelector("i"),
+    grid = MOB_UI.screen.querySelector(".ps-grid");
+  void icon.offsetWidth; // (laid out by now)
+  return `${icon.x + ic.x + icon.w / 2 + grid.x}px ${icon.y + ic.y + icon.h / 2 + grid.y}px`;
+}
 /* open an app like a phone does: zoom out of its icon */
 function mobLaunch(k, iconEl) {
   if (!MOB_UI.on) {
     MOB_UI.pending = k;
-    if (current !== 0) select(0, false);
+    if (topic() !== 0) select(0, false);
     return;
   }
   if (MOB_UI.open === k) return;
@@ -295,11 +352,7 @@ function mobLaunch(k, iconEl) {
   const a = MOBILE_APPS[k],
     scr = MOB_UI.screen,
     ic = iconEl || scr.querySelector(`.ps-app-ic[data-k="${k}"]`);
-  const r0 = scr.getBoundingClientRect ? null : null;
-  const icon = ic.querySelector("i"),
-    ox = icon.offsetLeft + ic.offsetLeft + icon.offsetWidth / 2 + scr.querySelector(".ps-grid").offsetLeft,
-    oy = icon.offsetTop + ic.offsetTop + icon.offsetHeight / 2 + scr.querySelector(".ps-grid").offsetTop;
-  const v = div("ps-appview closed", scr, { transformOrigin: `${ox}px ${oy}px` });
+  const v = div("ps-appview closed", scr, { transformOrigin: iconAt(ic) });
   v.style.setProperty("--ac", a.ac);
   v.classList.toggle("light", ["callbell", "nonagram", "widgetkit", "attest"].includes(a.id));
   v.innerHTML = `${mobDemo(a)}<div class="pa-home" title="Home"></div>`;
@@ -307,14 +360,14 @@ function mobLaunch(k, iconEl) {
     e.stopPropagation();
     mobClose();
   });
-  requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove("closed")));
+  onFrame(() => onFrame(() => v.classList.remove("closed")));
   MOB_UI.view = v;
   MOB_UI.open = k;
   mobScreen("app");
   mobSetOn(k);
-  if (current === 0) renderAppPanel(k);
+  if (topic() === 0) renderAppPanel(k);
 }
-function mobClose(instant) {
+export function mobClose(instant) {
   const v = MOB_UI.view;
   if (!v) return;
   if (MOB_UI.open === "rabbit") rbStop(!MOB_UI.on);
@@ -328,10 +381,10 @@ function mobClose(instant) {
   }
   v.classList.add("closed");
   setTimeout(() => v.remove(), 450);
-  if (current === 0) renderPanel(0); // back to the list of projects
+  if (topic() === 0) renderPanel(0); // back to the list of projects
 }
 /* from the side panel: open the app on the cube's phone (rolling the cube there first if needed) */
-function mobOpenApp(id) {
+export function mobOpenApp(id) {
   const k = MOBILE_APPS.findIndex(a => a.id === id);
   if (k < 0) return;
   if (MOB_UI.open === k) {

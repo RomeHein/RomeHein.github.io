@@ -1,13 +1,40 @@
 /* =====================================================================
    DATASHEET PANEL — the floating panel: overview, one page per topic,
-   per AI project, per job and per mobile app; the topic switches.
+   per AI project, per job and per mobile app; the topic switches. It is
+   plain HTML over the canvas: real text, links and buttons, for reading,
+   the keyboard and screen readers.
    ===================================================================== */
+import { AIST } from "./faces/ai.js";
+import { MOB_UI, mobClose, mobOpenApp } from "./faces/mobile.js";
+import { HAL, select } from "./main.js";
+import { VAULT, aim } from "./faces/vault.js";
+import { RABBITS } from "./faces/rabbits.js";
+
+/* content.js names the images from the site's root, wherever this page is served from */
+for (const map of [MOB_IMG, EXP_IMG, AI_SHOT]) for (const k in map) map[k] = new URL("../" + map[k], import.meta.url).href;
+
+const $ = s => document.querySelector(s);
+function make(cls, parent, tag = "div") {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  parent.appendChild(e);
+  return e;
+}
 const panel = $("#panel"),
   pBody = $("#pBody");
+/* new content comes in with the panel at its top */
+function swap() {
+  pBody.parentElement.scrollTop = 0;
+  pBody.classList.remove("swap");
+  void pBody.offsetWidth;
+  pBody.classList.add("swap");
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-function renderPanel(i) {
+export function renderPanel(i) {
   AIST.hot = null;
-  if (i < 0) {
+  vaultPanel.rows = null;
+  if (i === HAL) renderVault();
+  else if (i < 0) {
     panel.style.setProperty("--c", "#63c6dc");
     $("#pPart").textContent = "RC-BOARD V2X";
     $("#pState").textContent = "standby";
@@ -46,10 +73,41 @@ function renderPanel(i) {
       .querySelectorAll("[data-proj]")
       .forEach(b => b.addEventListener("click", () => renderProjPanel(b.dataset.proj)));
   }
-  pBody.parentElement.scrollTop = 0;
-  pBody.classList.remove("swap");
-  void pBody.offsetWidth;
-  pBody.classList.add("swap");
+  swap();
+}
+/* the safe: a slider for each rabbit does what its knob does, for the keyboard, screen readers and small screens */
+export const vaultPanel = {
+  rows: null,
+  update() {
+    if (!this.rows) return;
+    panel.style.setProperty("--c", VAULT.step ? "#45d6c4" : "#ff5a5a");
+    const lock = VAULT.step ? "lock 1 open" : "locked";
+    if ($("#pState").textContent !== lock) $("#pState").textContent = lock;
+    const say = VAULT.step
+      ? "The first lock is open: the key is in, the discs have turned as one and half of the bolts are back. The wheel still holds."
+      : "Four rabbits, one light. Each knob turns a rabbit and a disc of the lock. When its laser hits the prism, next to the social buttons, the disc's gate faces the key. But some knobs drag another one along, and one rabbit's way is blocked.";
+    if ($("#vtSay").textContent !== say) $("#vtSay").textContent = say; // (read aloud when it changes)
+    this.rows.forEach(({ row, range, state }, i) => {
+      const r = RABBITS[i];
+      row.classList.toggle("on", r.on);
+      range.disabled = !!VAULT.step || !r.won;
+      if (document.activeElement !== range || !range.matches(":active")) range.value = r.raw;
+      state.textContent = r.on ? "linked" : `${Math.round(r.raw)}°`;
+    });
+  },
+};
+function renderVault() {
+  $("#pPart").textContent = "RC-VAULT 05";
+  pBody.innerHTML = `<h1>The safe</h1><p id="vtSay"></p><details class="vt-more"${matchMedia("(max-width: 1100px)").matches ? " open" : ""}><summary>Turn them from here</summary><div class="vt-rows">${RABBITS.map(
+    r => `<label style="--c2:${r.color}"><i></i><span>${esc(TOPICS[r.topic].label)}</span><input type="range" min="0" max="360" step="1" aria-label="Turn the ${esc(TOPICS[r.topic].name)} rabbit"><em aria-hidden="true"></em></label>`,
+  ).join("")}</div></details>`;
+  vaultPanel.rows = [...pBody.querySelectorAll(".vt-rows label")].map((row, i) => {
+    const range = row.querySelector("input");
+    range.addEventListener("input", () => aim(i, +range.value));
+    range.addEventListener("keydown", e => e.key.startsWith("Arrow") && e.stopPropagation()); // (not the next topic)
+    return { row, range, state: row.querySelector("em") };
+  });
+  vaultPanel.update();
 }
 /* one mobile app: what it is, highlights, where to get it */
 const LINK_IC = {
@@ -73,7 +131,7 @@ const aiIcon = id =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${AI_ICON[id]}</svg>`;
 /* a screenshot, full size over the page; a click or Esc closes it */
 function openShot(src, alt) {
-  const o = div("shot-view", document.body);
+  const o = make("shot-view", document.body);
   o.innerHTML = `<img src="${src}" alt="${esc(alt)}"><button type="button" aria-label="Close">×</button>`;
   const close = () => {
     o.remove();
@@ -113,10 +171,7 @@ function renderProjPanel(id) {
     select(wi, true);
     renderExpPanel("callbell");
   });
-  pBody.parentElement.scrollTop = 0;
-  pBody.classList.remove("swap");
-  void pBody.offsetWidth;
-  pBody.classList.add("swap");
+  swap();
 }
 function renderExpPanel(id) {
   const e = EXPERIENCES[id],
@@ -139,12 +194,9 @@ function renderExpPanel(id) {
     <h2>Links</h2><div class="app-links">${e.links.map(l => `<a class="app-link" href="${esc(l.url)}" target="_blank" rel="noopener">${LINK_IC[l.kind]}<span>${esc(l.label)}</span></a>`).join("")}</div>`;
   pBody.querySelector(".p-back").addEventListener("click", () => renderPanel(ti));
   pBody.querySelectorAll("[data-app]").forEach(b => b.addEventListener("click", () => mobOpenApp(b.dataset.app))); // rolls the cube to the phone
-  pBody.parentElement.scrollTop = 0;
-  pBody.classList.remove("swap");
-  void pBody.offsetWidth;
-  pBody.classList.add("swap");
+  swap();
 }
-function renderAppPanel(k) {
+export function renderAppPanel(k) {
   const a = MOBILE_APPS[k],
     t = TOPICS[0];
   panel.style.setProperty("--c", t.color);
@@ -163,13 +215,10 @@ function renderAppPanel(k) {
     if (MOB_UI.view) mobClose();
     else renderPanel(0);
   });
-  pBody.parentElement.scrollTop = 0;
-  pBody.classList.remove("swap");
-  void pBody.offsetWidth;
-  pBody.classList.add("swap");
+  swap();
 }
-const switches = TOPICS.map((t, i) => {
-  const b = div("sw", $("#swRow"), null, "button");
+export const switches = TOPICS.map((t, i) => {
+  const b = make("sw", $("#swRow"), "button");
   b.type = "button";
   b.style.setProperty("--c2", t.color);
   b.innerHTML = `<i></i>${t.name}`;
@@ -178,3 +227,5 @@ const switches = TOPICS.map((t, i) => {
   return b;
 });
 $("#homeBtn").addEventListener("click", () => select(-1));
+/* the tower's links, for small screens: the tower does not fit */
+$("#mSocials").innerHTML = PROFILE.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("");
