@@ -30,7 +30,11 @@ import { DISCS, KNOB_AT, balance, discTrain, gear, ring } from "./movement.js";
 
 const C = 280, // the door's middle
   LENS = { z: 33, r: 16 }, // the lens, over it
-  PRISM = { x: 56, y: 180, z: 52 }, // the prism's middle, on the tower's top
+  /* The prism, on the tower's top: a column of glass on a triangle, one edge towards the door. The lasers go in by the two
+     sides next to that edge, meet in the middle and leave by it as one.
+     x, y: its middle; z: the height of the light in it; r: from the middle to an edge; lo, hi: its two ends */
+  PRISM = { x: 56, y: 176, z: 47, r: 43, lo: 21, hi: 66 },
+  ENTRY = [[1, 0.74, 7], [1, 0.6, -5], [1, 0.36, 1], [-1, 0.8, 0]], // where each laser goes in: which side, how far from that edge, how much higher
   REACH = 16, // how near the prism's middle a beam has to pass (px)
   GEAR = 0.5, // how much a rabbit turns when its knob does
   CATCH = 3.6, // from how far it drops into place (deg): a pixel of the hand on a knob is up to 3.5
@@ -79,7 +83,11 @@ const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms)),
 const iso = (x, y, z, X, Y) => [X + (x + y) * Math.SQRT1_2, Y + (y - x) * 0.40825 - z * 0.8165],
   onDoor = (x, y, z) => iso(x - C, y - C, z, 600, 405.4),
   onTower = (x, y, z) => iso(x - 168, y - 168, z, 175, 53.45);
-const TARGET = onTower(PRISM.x, PRISM.y, PRISM.z),
+/* a point of the prism, from its middle, and how high */
+const inPrism = (u, v, z) => onTower(PRISM.x + u, PRISM.y + v, z),
+  FOOT = [[0, 1], [0.866, -0.5], [-0.866, -0.5]].map(p => p.map(v => v * PRISM.r)),
+  CORE = inPrism(0, 0, PRISM.z),
+  EXIT = inPrism(...FOOT[0], PRISM.z),
   EYE = onDoor(C, C, LENS.z);
 
 /* ---------------- the door ---------------- */
@@ -134,9 +142,12 @@ export function buildVault() {
   div("vt-iris", lens.t);
   parts.balance = balance(g);
 
-  RABBITS.forEach(r => {
+  RABBITS.forEach((r, i) => {
+    const [side, f, up] = ENTRY[i],
+      [a, b] = [FOOT[0], FOOT[side > 0 ? 1 : 2]];
+    r.to = inPrism(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, PRISM.z + up);
     r.goal = solve(r);
-    r.far = Math.hypot(...muzzle(r, 0, 0).map((v, i) => v - TARGET[i]));
+    r.far = Math.hypot(...muzzle(r, 0, 0).map((v, j) => v - r.to[j]));
   });
   parts.rings = [];
   RABBITS.forEach((r, i) => knob(g, r, i));
@@ -221,11 +232,11 @@ function knob(g, r, i) {
 }
 
 /* ---------------- aiming ---------------- */
-/* the heading that points a rabbit at the prism: its beam is level, so where it goes on screen says it all */
+/* the heading that points a rabbit at its place on the prism: its beam is level, so where it goes on screen says it all */
 function solve(r) {
   const [x, y] = muzzle(r, 0, 0),
-    a = (TARGET[0] - x) / Math.SQRT1_2,
-    b = (TARGET[1] - y) / 0.40825;
+    a = (r.to[0] - x) / Math.SQRT1_2,
+    b = (r.to[1] - y) / 0.40825;
   return Math.atan2((a + b) / 2, (a - b) / 2) / rad;
 }
 const apart = (a, b) => ((((a - b) % 360) + 540) % 360) - 180;
@@ -318,46 +329,37 @@ function setPrism(k) {
   parts.hatch.style.transform = `translateZ(.4px) scale(${Math.min(1, k * 2.5).toFixed(3)})`;
   parts.stand.style.transform = `translateZ(${(-40 * (1 - Math.max(0, k * 1.5 - 0.5))).toFixed(2)}px)`;
 }
-/* a triangular prism of glass, `a` how far it is turned; what it glows with */
-function drawPrism(k, a, now) {
+/* the glass, and the light in it: the lasers bend towards its middle, and leave as one */
+function drawPrism(k) {
   const up = Math.max(0, k * 1.5 - 0.5);
   if (up <= 0) return;
-  const c = Math.cos(a),
-    s = Math.sin(a),
-    lift = PRISM.z - 60 * (1 - up) + (reduce ? 0 : 1.5 * Math.sin(now / 900)),
-    P = (u, z, d) => onTower(PRISM.x + u * c - d * s, PRISM.y + u * s + d * c, lift + z),
-    tri = [[-33, -23], [33, -23], [0, 34]],
-    F = tri.map(([u, z]) => P(u, z, 15)),
-    B = tri.map(([u, z]) => P(u, z, -15)),
-    n = linked(),
-    faint = [150, 185, 255];
-  const area = q => q.reduce((t, p, i) => t + p[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p[1], 0);
-  const sides = [F, [...B].reverse(), ...[0, 1, 2].map(i => [B[i], B[(i + 1) % 3], F[(i + 1) % 3], F[i]])],
-    front = sides.filter(q => area(q) * FRONT > 0),
-    back = sides.filter(q => area(q) * FRONT <= 0);
+  const sink = 62 * (1 - up),
+    [low, high] = [PRISM.lo, PRISM.hi].map(z => FOOT.map(([u, v]) => inPrism(u, v, z - sink))),
+    side = i => [low[i], low[(i + 1) % 3], high[(i + 1) % 3], high[i]],
+    faint = [150, 185, 255],
+    n = linked();
   pen.alpha = up;
-  for (const q of back) {
-    pen.poly(q, [...faint, 0.13]);
-    pen.path([...q, q[0]], 0.8, [...faint, 0.35]);
+  // behind: the foot and the two sides turned away
+  for (const [q, a] of [[low, 0.14], [side(0), 0.1], [side(1), 0.2]]) {
+    pen.poly(q, [...faint, a]);
+    pen.path([...q, q[0]], 0.8, [...faint, 0.45]);
   }
   pen.add = true;
-  // the light it holds: a disc for each beam, then white
-  RABBITS.forEach((r, i) => {
-    if (!r.on) return;
-    const w = now / 700 + (i * Math.PI) / 2,
-      x = TARGET[0] + 6 * Math.cos(w),
-      y = TARGET[1] + 5 * Math.sin(w);
-    pen.disc(x, y, 22 + 26 * r.hit, [...r.rgb, 0.42 + 0.4 * r.hit], [...r.rgb, 0]);
+  RABBITS.forEach(r => {
+    if (!r.on || !r.lit) return;
+    pen.path([r.to, CORE], 1.5, [...r.rgb.map(c => 255 - (255 - c) * 0.6), 0.9 * r.lit], 3);
+    pen.glow(...r.to, ...CORE, 6, 5, [...r.rgb, 0.6 * r.lit]);
+    pen.disc(...r.to, 9 + 24 * r.hit, [...r.rgb, 0.75], [...r.rgb, 0]);
   });
-  if (n) pen.disc(...TARGET, 8 + 4 * n, [...WHITE, 0.12 * n + 0.2 * VAULT.beam], [...WHITE, 0]);
+  if (n) pen.disc(...CORE, 5 + 2 * n, [...WHITE, 0.14 * n + 0.3 * VAULT.beam], [...WHITE, 0]);
   pen.add = false;
-  front.forEach((q, i) => {
-    pen.poly(q, [...faint, [0.16, 0.24, 0.1][i % 3]]);
+  // in front: the third side and the top
+  for (const [q, a] of [[side(2), 0.13], [high, 0.3]]) {
+    pen.poly(q, [...faint, a]);
     pen.path([...q, q[0]], 1.2, [225, 238, 255, 0.85]);
-  });
+  }
   pen.alpha = 1;
 }
-const FRONT = -1; // which way round a side facing the viewer goes, on screen
 
 /* ---------------- opening and closing the face ---------------- */
 export async function vaultOpen() {
@@ -516,19 +518,21 @@ function tick(now) {
       if (!r.lit) continue;
       const from = muzzle(r, r.hd),
         far = muzzle(r, r.hd, 2400),
-        to = r.on ? TARGET : far;
+        to = r.on ? r.to : far;
       beam(from, from.map((v, j) => v + (to[j] - v) * r.lit), r.rgb, 0.55 + 0.45 * r.lit * (r.on ? 1 : 0.55), now, i * 2);
       pen.disc(...from, 13, [...r.rgb, 0.9 * r.lit], [...r.rgb, 0]);
       pen.disc(...from, 3, [255, 255, 255, r.lit], [255, 255, 255, 0]);
     }
     pen.add = false;
-    // it turns until it holds the four beams
-    drawPrism(VAULT.prism, reduce || VAULT.step || linked() === 4 ? Math.PI / 4 : Math.PI / 4 + 0.5 * Math.sin(now / 2600), now);
+    drawPrism(VAULT.prism);
     pen.add = true;
     if (VAULT.beam > 0) {
-      const to = TARGET.map((v, j) => v + (EYE[j] - v) * VAULT.beam);
-      beam(TARGET, to, WHITE, 1, now, 9);
-      pen.glow(...TARGET, ...to, 9, 5, [...WHITE, 0.4]);
+      // from the middle of the glass to its edge, then on to the door
+      const to = EXIT.map((v, j) => v + (EYE[j] - v) * VAULT.beam);
+      beam(CORE, EXIT, WHITE, 1, now, 9);
+      beam(EXIT, to, WHITE, 1, now, 9);
+      pen.glow(...EXIT, ...to, 9, 5, [...WHITE, 0.4]);
+      pen.disc(...EXIT, 9, [...WHITE, 0.8], [...WHITE, 0]);
       pen.disc(...to, 16, [...WHITE, 0.9], [...WHITE, 0]);
     }
     if (VAULT.heat > 0) {
