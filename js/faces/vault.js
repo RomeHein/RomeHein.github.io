@@ -13,9 +13,10 @@
    Under the plate, each knob is linked to the next one of a chain and
    drags it along, at half its speed, and so on: they have to be set in the
    right order, another one at each visit. With all four, the gates make one
-   straight channel. The light charges the ruby and the lasers go out: the key
-   slides in, discs and wheel turn as one, the whole clockwork with them, and
-   half of the bolts draw back. The mechanisms then swing out of the way, and
+   straight channel. The bolts that hold the door draw back one by one as the
+   prism fills up, then the light goes to the ruby and the lasers go out: the
+   key slides in, discs and wheel turn as one, the whole clockwork with them.
+   The mechanisms then swing out of the way, and
    the discs rise into a pyramid, a level each, the ruby over it (stand()).
    ===================================================================== */
 import { box, capture, cyl, div, eio, eout, hurry, reduce, toWorld, tween, view } from "../core.js";
@@ -49,7 +50,9 @@ const C = 280, // the door's middle
   WHITE = [255, 250, 240],
   KNOB_TOP = 19,
   GATE = 270, // where the key waits: towards the tower
-  AWAY = 100; // how far
+  AWAY = 100, // how far
+  BACK = 42, // how far a bolt draws back: out of its socket, and some way into the door
+  NEXT_BOLT = 260; // from one bolt to the next (ms)
 /* Another order at each visit. Not one that goes around the face, either way: whoever takes the knobs one after the other
    would open the lock at once */
 function shuffled() {
@@ -69,6 +72,7 @@ export const VAULT = {
   step: 0, // how many steps are done
   busy: false, // the light is opening one
   prism: 0, // how far the prism is out, 0…1
+  freed: 0, // how many bolts are back, 0…1: the prism fills up with them
   beam: 0, // how far the white beam has gone, 0…1
   tail: 0, // how far its end has followed, once the lasers are out
   heat: 0, // the ruby taking it, 0…1
@@ -111,22 +115,24 @@ export function buildVault() {
     [222, 240, 258].map(r => `<circle class="vt-wave" cx="280" cy="280" r="${r}"/>`).join("") +
     KNOB_AT.map(([x, y]) => `<circle class="vt-sink" cx="${x}" cy="${y}" r="50"/>`).join("") +
     [[20, 20], [540, 20], [540, 540], [20, 540]].map(([x, y]) => `<circle class="vt-screw" cx="${x}" cy="${y}" r="4.6"/><path class="vt-cut" d="M${x - 3} ${y - 3}l6 6"/>`).join("") +
-    `<circle class="vt-gap" cx="280" cy="280" r="209"/>` +
-    around(202, 60, (x, y) => `<circle class="vt-rivet" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5"/>`);
+    `<circle class="vt-pool" cx="280" cy="280" r="229"/>`;
 
-  // the bolts, three on each side of the door but where the key lies, and the sockets they go into
-  parts.bolts = [];
-  for (let q = 0; q < 4; q++)
-    for (const a of [-19, 0, 19]) {
-      if (q === 3 && !a) continue;
-      const arm = mkG(g, C, C, `rotateZ(${q * 90 + a}deg)`),
-        slide = mkG(arm);
-      box(slide, 140, -8, 60, 16, 5, "vt-bolt", 0.6);
-      box(arm, 193, -13, 13, 26, 6.6, "vt-socket", 0);
-      parts.bolts.push(slide);
-    }
-  // the door
-  cyl(g, C, C, 330, 6, "vt-door", 0.6);
+  // the collar, the door, and the bolts that hold it: they lie in its grooves and go into the collar's sockets
+  svgOn(cyl(g, C, C, 450, 2, "vt-collar", 0.4).t, 450).innerHTML =
+    `<g transform="translate(-55 -55)"><circle class="vt-gap" cx="280" cy="280" r="198"/>${around(212, 48, (x, y) => `<circle class="vt-rivet" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.8"/>`)}</g>`;
+  const door = cyl(g, C, C, 386, 4.4, "vt-door", 0.6),
+    angles = Array.from({ length: 11 }, (_, i) => GATE + 30 * (i + 1)); // (all around, but where the key lies)
+  div("vt-brushed", door.t);
+  svgOn(door.t, 386).innerHTML =
+    `<circle class="vt-groove" cx="193" cy="193" r="189.5"/>` + angles.map(a => `<rect class="vt-bay" x="343" y="183" width="50" height="20" transform="rotate(${a} 193 193)"/>`).join("");
+  parts.bolts = angles.map(a => {
+    const arm = mkG(g, C, C, `rotateZ(${a}deg)`),
+      slide = mkG(arm);
+    box(slide, 150, -8, 68, 16, 5.4, "vt-bolt", 0.8);
+    box(arm, 204, -14, 17, 28, 6, "vt-socket", 0.8);
+    box(arm, 211, -6, 3.5, 12, 0.1, "vt-lamp", 6.8);
+    return { arm, slide };
+  });
   // the lock: the discs, the key in its bed, then the wheel
   parts.pack = mkG(g, C, C);
   // (each on its level: what rises with it, and the wall under it, which waits inside the cube)
@@ -337,7 +343,7 @@ const linked = () => RABBITS.filter(r => r.on).length;
 const lately = t => t > 0 && performance.now() - t < 9000;
 /* what the tower's display says while the face is up */
 export const vaultHint = () =>
-  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : lately(VAULT.slip) ? "THAT KNOB DRAGS ANOTHER DISC" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
+  !VAULT.open ? "" : VAULT.step ? "LOCK 1 OPEN" : VAULT.busy ? "THE BOLTS DRAW BACK" : lately(VAULT.slip) ? "THAT KNOB DRAGS ANOTHER DISC" : linked() ? `${linked()} OF 4 DISCS LINED UP` : "TURN THE KNOBS TO AIM THE RABBITS AT THE PRISM";
 
 /* ---------------- the prism ---------------- */
 function buildPrism() {
@@ -378,7 +384,7 @@ function drawPrism(k) {
     pen.glow(...r.to, ...CORE, 6, 5, [...r.rgb, 0.6 * r.lit]);
     pen.disc(...r.to, 9 + 24 * r.hit, [...r.rgb, 0.75], [...r.rgb, 0]);
   });
-  if (n) pen.disc(...CORE, 5 + 2 * n, [...WHITE, 0.14 * n + 0.3 * VAULT.beam], [...WHITE, 0]);
+  if (n) pen.disc(...CORE, 5 + 2 * n + 14 * VAULT.freed, [...WHITE, Math.min(1, 0.14 * n + 0.4 * VAULT.freed)], [...WHITE, 0]);
   pen.add = false;
   // in front: the third side and the top
   for (const [q, a] of [[side(2), 0.13], [high, 0.3]]) {
@@ -438,15 +444,43 @@ async function vaultRabbit(id) {
 }
 
 /* ---------------- the first step ---------------- */
+/* a bolt draws back into the door (t: 0…1), and its socket lights up */
+function draw({ arm, slide }, t) {
+  slide.style.transform = `translateX(${(-BACK * t).toFixed(1)}px)`;
+  arm.classList.toggle("free", t >= 1);
+}
+/* the cube turned away before the light had done its work: all is locked again, and starts anew when it comes back */
+function relock() {
+  VAULT.freed = 0;
+  parts.bolts.forEach(b => draw(b, 0));
+  parts.discs.forEach(d => d.classList.remove("hot"));
+  VAULT.busy = false;
+}
 async function unlock() {
   const my = ++run,
     going = () => my === run;
   VAULT.busy = true;
-  hurry(9000);
+  hurry(12000);
+  // the bolts, one after the other, from the key around the door; each one is felt
+  const all = parts.bolts.length;
+  for (const [i, b] of parts.bolts.entries()) {
+    tween(400, t => going() && draw(b, t), t => t * t * (3 - 2 * t)).then(() => {
+      if (!going()) return;
+      VAULT.freed = (i + 1) / all;
+      knock(1.5, 200);
+    });
+    await wait(NEXT_BOLT);
+    if (!going()) return relock();
+  }
+  await wait(420);
+  if (!going()) return relock();
+  // then the light leaves the prism
   await tween(650, t => going() && (VAULT.beam = t), t => t * t);
   // the light goes down the channel, disc after disc, as the ruby fills up
-  parts.discs.forEach((d, i) => setTimeout(() => d.classList.add("hot"), reduce ? 0 : 250 + 230 * (3 - i)));
+  if (!going()) return relock();
+  parts.discs.forEach((d, i) => setTimeout(() => going() && d.classList.add("hot"), reduce ? 0 : 250 + 230 * (3 - i)));
   await tween(1300, t => going() && (VAULT.heat = t));
+  if (!going()) return relock();
   // whatever happens now, the lock is open
   VAULT.step = 1;
   VAULT.busy = false;
@@ -468,19 +502,14 @@ async function unlock() {
   knock(4, 380);
   VAULT.slam = performance.now();
   await wait(320);
-  // …and everything turns together, the clockwork too, drawing back every other bolt
+  // …and everything turns together, the clockwork too
   tween(1900, t => {
     VAULT.turned = -90 * t;
     parts.pack.style.transform = `rotateZ(${VAULT.turned.toFixed(2)}deg)`;
     parts.wheel.style.transform = `rotateZ(${(-162 * t).toFixed(2)}deg)`;
     for (let i = 0; i < 4; i++) drive(i);
   }, eio);
-  await wait(500);
-  parts.bolts.forEach((b, i) => {
-    if (i % 2) return;
-    setTimeout(() => tween(620, t => (b.style.transform = `translateX(${(-26 * t).toFixed(1)}px)`), eio), reduce ? 0 : i * 70);
-  });
-  await wait(1450);
+  await wait(1950);
   knock(5, 420);
   // the mechanisms let go of the discs: up, aside, and down again
   await tween(1000, t => VAULT.knobs.forEach((k, i) => (k.arm.style.transform = `translateZ(${(13 * Math.sin(Math.PI * t)).toFixed(2)}px) rotateZ(${(SWING[i] * t).toFixed(2)}deg)`)), eio);
@@ -642,7 +671,7 @@ function tick(now) {
   }
   pen.send();
   // the four of them, held for a moment
-  if (!VAULT.open || VAULT.step || VAULT.busy || linked() < 4 || VAULT.knobs.some(k => k.hold !== null)) since = 0;
+  if (!VAULT.open || VAULT.step || VAULT.busy || linked() < 4 || RABBITS.some(r => r.lit < 1) || VAULT.knobs.some(k => k.hold !== null)) since = 0;
   else if (!since) since = now;
   else if (now - since > 700) unlock();
 }

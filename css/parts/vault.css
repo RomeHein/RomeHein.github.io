@@ -61,10 +61,19 @@
 }
 
 /* ---------------- the door ---------------- */
+.vt-pool {
+  fill: #12154a;
+}
+.vt-collar {
+  --cs0: #14173f;
+  --cs1: #3a3f86;
+  --cs2: #5a5fae;
+  --ct: #2a2f78;
+}
 .vt-gap {
   fill: #060722;
   stroke: #4d54ae;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .vt-rivet {
   fill: #7a82d6;
@@ -90,6 +99,38 @@
   --cs1: #6f77b4;
   --cs2: #c5caee;
   --ct: #7d85bd;
+}
+.vt-brushed {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    #5a619e 0deg,
+    #a3abdc 35deg,
+    #646ba8 80deg,
+    #535a98 130deg,
+    #8890c8 175deg,
+    #b4bbe6 215deg,
+    #666dab 260deg,
+    #4d548f 310deg,
+    #5a619e 360deg
+  );
+}
+/* the groove a bolt lies in */
+.vt-bay {
+  fill: #0b0d30;
+}
+/* on its socket: lit once it is back */
+.vt-lamp {
+  --t: #14174a;
+  --sd: #14174a;
+  --sl: #14174a;
+}
+.free .vt-lamp {
+  --t: #fff3d6;
+  --sd: #fff3d6;
+  --sl: #fff3d6;
 }
 .vt-groove {
   fill: none;
