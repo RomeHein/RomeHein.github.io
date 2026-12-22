@@ -252,14 +252,6 @@
   stroke: #6a70ac;
   stroke-width: 0.8;
 }
-.mv-frame {
-  fill: none;
-  stroke: #2a2f72;
-  stroke-width: 3;
-}
-.mv-frame.up {
-  stroke: #8088d0;
-}
 .mv-spring {
   fill: none;
   stroke: #7f8fd0;

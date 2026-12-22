@@ -10,9 +10,9 @@
    when its rabbit aims at the prism that has come out of the tower's top,
    the disc's gate faces the key. The prism joins the lasers that reach it
    into a white beam, sent to the lens in the middle of the door.
-   A second train goes from a knob to the next one of a chain and drags it
-   along, at half its speed, and so on: they have to be set in the right
-   order. With all four, the gates make one straight channel: the light frees
+   Under the plate, each knob is linked to the next one of a chain and
+   drags it along, at half its speed, and so on: they have to be set in the
+   right order, another one at each visit. With all four, the gates make one straight channel: the light frees
    the key, which slides in and holds the discs together; discs and wheel
    turn as one, the whole clockwork with them, and half of the bolts draw
    back.
@@ -26,7 +26,7 @@ import { ROLL, sinkCube } from "../orientation.js";
 import { vaultPanel } from "../panel.js";
 import { RABBITS, muzzle, rabbitBurst, rabbitDraw, rabbitGlow, rabbitShow, rabbitTurn } from "./rabbits.js";
 import { mkG } from "./kit.js";
-import { DISCS, KNOB_AT, balance, discTrain, edgeTrain, gear, windowAt } from "./movement.js";
+import { DISCS, KNOB_AT, balance, discTrain, gear, ring } from "./movement.js";
 
 const C = 280, // the door's middle
   LENS = { z: 33, r: 16 }, // the lens, over it
@@ -35,12 +35,27 @@ const C = 280, // the door's middle
   GEAR = 0.5, // how much a rabbit turns when its knob does
   CATCH = 3.6, // from how far it drops into place (deg): a pixel of the hand on a knob is up to 3.5
   DRAG = 0.5, // how much of its turn a knob gives the one it drags
-  NEXT = [null, 2, 3, 0], // which one that is: maker, web, AI, mobile (the last one drags none)
+  CHAIN = shuffled(), // the knobs, each one dragging those after it: they have to be set in this order
+  NEXT = [0, 1, 2, 3].map(i => CHAIN[CHAIN.indexOf(i) + 1] ?? null), // which one a knob drags (the last one: none)
   WHITE = [255, 250, 240],
   KNOB_TOP = 19,
   GATE = 270, // where the key waits: towards the tower
   AWAY = 100; // how far
+/* Another order at each visit. Not one that goes around the face, either way: whoever takes the knobs one after the other
+   would open the lock at once */
+function shuffled() {
+  for (;;) {
+    const l = [0, 1, 2, 3];
+    for (let i = 3; i; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [l[i], l[j]] = [l[j], l[i]];
+    }
+    const steps = l.slice(1).map((k, i) => (k - l[i] + 4) % 4);
+    if (steps.some(s => s !== steps[0])) return l;
+  }
+}
 export const VAULT = {
+  chain: CHAIN,
   open: false, // is the face up?
   step: 0, // how many steps are done
   busy: false, // the light is opening one
@@ -68,7 +83,7 @@ const TARGET = onTower(PRISM.x, PRISM.y, PRISM.z),
   EYE = onDoor(C, C, LENS.z);
 
 /* ---------------- the door ---------------- */
-const ring = (r, n, f) => Array.from({ length: n }, (_, i) => f(C + r * Math.cos((i * 2 * Math.PI) / n), C + r * Math.sin((i * 2 * Math.PI) / n), i)).join("");
+const around = (r, n, f) => Array.from({ length: n }, (_, i) => f(C + r * Math.cos((i * 2 * Math.PI) / n), C + r * Math.sin((i * 2 * Math.PI) / n), i)).join("");
 export function buildVault() {
   const { wall, group: g } = faces.bottom;
   // the plate everything is set on, with the well of the door
@@ -78,10 +93,9 @@ export function buildVault() {
     `<rect class="vt-edge" x="5" y="5" width="550" height="550" rx="7"/><rect class="vt-panel" x="12" y="12" width="536" height="536" rx="5"/>` +
     [222, 240, 258].map(r => `<circle class="vt-wave" cx="280" cy="280" r="${r}"/>`).join("") +
     KNOB_AT.map(([x, y]) => `<circle class="vt-sink" cx="${x}" cy="${y}" r="50"/>`).join("") +
-    NEXT.map((n, i) => (n === null ? "" : `<circle class="vt-gap" cx="${windowAt(i)[0]}" cy="${windowAt(i)[1]}" r="19"/>`)).join("") +
     [[20, 20], [540, 20], [540, 540], [20, 540]].map(([x, y]) => `<circle class="vt-screw" cx="${x}" cy="${y}" r="4.6"/><path class="vt-cut" d="M${x - 3} ${y - 3}l6 6"/>`).join("") +
     `<circle class="vt-gap" cx="280" cy="280" r="209"/>` +
-    ring(202, 60, (x, y) => `<circle class="vt-rivet" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5"/>`);
+    around(202, 60, (x, y) => `<circle class="vt-rivet" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5"/>`);
 
   // the bolts, three on each side of the door but where the key lies, and the sockets they go into
   parts.bolts = [];
@@ -124,7 +138,9 @@ export function buildVault() {
     r.goal = solve(r);
     r.far = Math.hypot(...muzzle(r, 0, 0).map((v, i) => v - TARGET[i]));
   });
+  parts.rings = [];
   RABBITS.forEach((r, i) => knob(g, r, i));
+  RABBITS.forEach((_, i) => drive(i));
   buildPrism();
   pen = new Pen(330); // over everything, the column in front too
   view.before.push(tick);
@@ -160,7 +176,9 @@ function knob(g, r, i) {
     w = mkG(g, x, y);
   w.style.setProperty("--c", r.color);
   // a foot (or the ring of the knob that drags it), its gear (movement.js), and the knob on it
-  if (NEXT.indexOf(i) < 0) cyl(w, 0, 0, 84, 3, "vt-kbase", 0.5);
+  const by = NEXT.indexOf(i);
+  if (by >= 0) parts.rings[i] = ring(g, i, RABBITS[by].color);
+  else cyl(w, 0, 0, 84, 3, "vt-kbase", 0.5);
   const turn = mkG(w);
   cyl(turn, 0, 0, 56, 1.6, "vt-band", 7);
   for (let k = 0; k < 24; k++) box(mkG(turn, 0, 0, `rotateZ(${k * 15}deg)`), 21, -1.7, 3.4, 3.4, 8, "vt-knurl", 8.6);
@@ -169,11 +187,10 @@ function knob(g, r, i) {
   div("vt-mark", cap.t);
   div("vt-icon", cap.t).innerHTML = ICONS[r.icon];
   // pos, v: where the mechanism is (as its rabbit's heading) and how fast it goes; link: when its laser reached the prism
-  const k = { r, el: w, turn, train, drag: NEXT[i] === null ? null : edgeTrain(g, i, train.knob, r.color), hold: null, pos: r.start, v: 0, link: 0 };
+  const k = { r, el: w, turn, train, hold: null, pos: r.start, v: 0, link: 0 };
   VAULT.knobs.push(k);
   div("vt-hit", w); // the gear under it can be taken too
   w.classList.add("vt-k");
-  drive(i);
   const angle = e => {
     const [X, Y] = toWorld(e.clientX, e.clientY),
       s = (X - 600) / Math.SQRT1_2,
@@ -219,10 +236,12 @@ function drive(i) {
     all = a + VAULT.turned;
   k.r.hd = k.pos;
   rabbitTurn(k.r);
-  k.turn.style.transform = `rotateZ(${((k.pos - k.r.start + VAULT.turned) / GEAR).toFixed(2)}deg)`;
+  const own = (k.pos - k.r.start + VAULT.turned) / GEAR,
+    under = parts.rings[NEXT[i]];
+  k.turn.style.transform = `rotateZ(${own.toFixed(2)}deg)`;
+  if (under) under.style.transform = `rotateZ(${(own * DRAG).toFixed(2)}deg)`;
   parts.discs[i].style.transform = `rotateZ(${a.toFixed(2)}deg)`;
   k.train.turn(all);
-  if (k.drag) k.drag(all);
 }
 /* it follows the hand with some weight, and drops into place with a knock */
 function settle(dt) {

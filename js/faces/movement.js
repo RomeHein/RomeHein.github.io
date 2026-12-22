@@ -1,8 +1,9 @@
 /* =====================================================================
    MOVEMENT — the clockwork of the safe (vault.js). From each knob, a
    mechanism goes to one of the lock's discs, a different one each time:
-   plain gears, a chain, a planetary set, coupling rods. A train of gears
-   runs under the plate to the knob it drags. All gears mesh: a gear's angle comes from the one
+   plain gears, a chain, a planetary set, coupling rods. What links a knob
+   to the one it drags runs under the plate: only the ring under that one
+   shows, in the colour of the knob that turns it. All gears mesh: a gear's angle comes from the one
    before it, tooth in gap. The teeth are 1.5 px of radius each.
    ===================================================================== */
 import { box, cyl, div, reduce } from "../core.js";
@@ -21,11 +22,7 @@ const TRAINS = [
     { by: "rods", at: [[14, 118.765, 99], [14, 199.565, 212.507]] },
   ],
   LINK = 7, // a link of the chain, and a tooth of its sprockets
-  PINION = 12,
-  // from a knob to the next one; the fourth is two gears on one arbor, which halves the speed
-  EDGE = [[17, 126.261, 43.053], [17, 176.544, 51.579], [18, 228.946, 48.373], [16, 279.871, 45.605], [18, 321.856, 46.725], [16, 372.104, 38], [18, 423.015, 41]],
-  HALVES = 3,
-  SMALL = 10;
+  PINION = 12;
 const KNOB_TEETH = 24,
   RING_TEETH = 30; // the ring under a knob that another one drags
 /* the lock's discs, one on the other: teeth, radius, the height of its underside */
@@ -220,7 +217,6 @@ export function discTrain(g, i) {
     knob = mesh({ ...last, n: PINION }, KNOB_TEETH, x, y);
   knob.spin = gear(g, x, y, HIGH, KNOB_TEETH, "steel", { full: true });
   return {
-    knob,
     path: [[x, y, HIGH + 4], ...[...list].reverse().map(p => [p.x, p.y, z + 6])],
     from: Math.atan2(list[0].y - C, list[0].x - C) / rad, // where it reaches the disc
     turn: a => {
@@ -229,30 +225,12 @@ export function discTrain(g, i) {
     },
   };
 }
-/* From the gear of knob `i` to the ring under the next one, which turns half as fast. The train runs under the plate: all
-   that shows of it is the gear in the middle, small, through a window, and the ring */
-export function edgeTrain(g, i, knob, hue) {
-  let last = knob,
-    seen = null;
-  EDGE.forEach(([teeth, ...at], j) => {
-    const p = mesh(last, teeth, ...corner(at, i));
-    if (j === HALVES) seen = p;
-    last = j === HALVES ? { ...p, n: SMALL } : p;
-  });
-  seen.spin = gear(g, seen.x, seen.y, 0.3, 10, "hue", { h: 1 });
-  const c = 21,
-    frame = mkG(g, seen.x, seen.y);
-  for (const z of [0.8, 1.6, 2.4, 3.2]) {
-    sheet(frame, c, z, "", `<circle class="mv-frame${z > 3 ? " up" : ""}" cx="${c}" cy="${c}" r="19"/>`);
-  }
-  const [x, y] = KNOB_AT[(i + 1) % 4],
-    ring = mesh(last, RING_TEETH, x, y);
-  ring.spin = gear(g, x, y, LOW, RING_TEETH, "hue", { full: true });
-  for (const p of [seen, ring]) p.spin.style.setProperty("--c", hue);
-  return a => (turnTo(seen, a), turnTo(ring, a));
+/* the ring under knob `i`, turned by another one */
+export function ring(g, i, hue) {
+  const spin = gear(g, ...KNOB_AT[i], LOW, RING_TEETH, "hue", { full: true });
+  spin.style.setProperty("--c", hue);
+  return spin;
 }
-/* where the windows are, in the plate */
-export const windowAt = i => corner(EDGE[HALVES].slice(1), i);
 
 /* ---------------- the balance ---------------- */
 /* it swings while the face is up: a rim, its hairspring, and the cock that holds it */

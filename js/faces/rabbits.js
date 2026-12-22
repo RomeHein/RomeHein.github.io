@@ -18,14 +18,14 @@ import { SEAT, SEATS, columnUp } from "../background.js";
 import { mkG } from "./kit.js";
 
 /* topic: whose colour and icon; k: its size; nose: its laser, how far ahead of its middle and how high (its own units);
-   start: where it looks at first */
+   start: where it looks at first (chosen so that no tour of the knobs, whatever their order (vault.js), sets them all by luck) */
 const ROBOT = { k: 1.55, nose: [12, 30.5] },
   HOLO = { k: 2.3, nose: [11.5, 16] };
 export const RABBITS = [
-  { id: "mobile", topic: 0, start: 74, holo: true, ...HOLO },
-  { id: "maker", topic: 3, start: 347, ...ROBOT },
-  { id: "web", topic: 2, start: 182, look: "web", ...ROBOT },
-  { id: "ai", topic: 1, start: 127, look: "ai", front: true, ...ROBOT },
+  { id: "mobile", topic: 0, start: 54, holo: true, ...HOLO },
+  { id: "maker", topic: 3, start: 338, ...ROBOT },
+  { id: "web", topic: 2, start: 159, look: "web", ...ROBOT },
+  { id: "ai", topic: 1, start: 141, look: "ai", front: true, ...ROBOT },
 ].map(r => {
   const { color, icon } = TOPICS[r.topic];
   return {
