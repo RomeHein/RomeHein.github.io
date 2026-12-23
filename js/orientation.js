@@ -73,6 +73,7 @@ export function applyQ(q = Q) {
     f.up = up;
     u.uLum.value.set(...DARK.map((v, i) => (v + (LIT[i] - v) * lit) * (k === "bottom" ? 0.88 : 1) * (1 - up) + up));
     u.uDim.value.set(...PAINT.map(v => v + (1 - v) * up));
+    if (k === "back") u.uCalm.value = 1 - up; // Maker's yellow machines and doors: only on top
     u.uUp.value.set(...sky).multiplyScalar(1 - up);
   }
   view.dirty = true;

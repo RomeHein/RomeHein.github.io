@@ -5,7 +5,7 @@
    a few numbers, the only thing sent to the GPU while it runs.
    ===================================================================== */
 import * as THREE from "three";
-import { SHARED, PAGE, OVER, BIAS } from "./shaders.js";
+import { SHARED, PAGE, OVER, BIAS, CALM } from "./shaders.js";
 import { rgba, len } from "./css.js";
 import { apply } from "./mat.js";
 import { dropShadows } from "./svg.js";
@@ -71,6 +71,7 @@ const material = (u, tex) =>
       uniform sampler2D uState;
       uniform vec4 uStand;
       uniform vec3 uDim;
+      ${CALM}
       varying vec2 vAt;
       flat varying vec4 vColor, vDash, vGlow, vHalo;
       void main() {
@@ -79,8 +80,8 @@ const material = (u, tex) =>
         vDash = texelFetch(uState, ivec2(1, i), 0); // on, period, offset, half the width
         vGlow = texelFetch(uState, ivec2(2, i), 0); // glows, length, rank
         vHalo = texelFetch(uState, ivec2(3, i), 0); // the glow's colour, opacity
-        vColor.rgb *= uDim;
-        vHalo.rgb *= uDim;
+        vColor.rgb = calm(vColor.rgb) * uDim;
+        vHalo.rgb = calm(vHalo.rgb) * uDim;
         vAt = aAlong;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position.z -= (vGlow.w + 1.5) * ${BIAS} * gl_Position.w;

@@ -51,8 +51,16 @@ export const OVER = {
   blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 };
 const SKY = "const vec3 SKY = vec3(0.74, 0.76, 0.92); // the light on what looks up";
+/* a face whose yellows turn to the cube's violet as it leaves the top (uCalm, 0…1: orientation.js) */
+export const CALM = /* glsl */ `
+uniform float uCalm;
+vec3 calm(vec3 c) {
+  float top = max(c.r, max(c.g, c.b)), yellow = clamp(6.0 * (min(c.r, c.g) - c.b) / max(top, 0.001), 0.0, 1.0);
+  return mix(c, top * vec3(0.44, 0.37, 0.84), yellow * uCalm);
+}
+`;
 const PLACE = /* glsl */ `
-attribute vec4 iR0, iR1, iR2;
+${CALM}attribute vec4 iR0, iR1, iR2;
 uniform vec3 uLight, uCam;
 uniform vec4 uStand; // which way the face of the cube looks, how far what stands on it has come up (0…1)
 uniform vec3 uLum; // the light the face gets
@@ -92,7 +100,7 @@ export const boxMaterial = u =>
         // on an upright face, the side that looks up is the one in the light: without it, what sticks out looks sunk in
         float sky = abs(normal.z) > 0.5 ? 0.0 : clamp(dot(uUp, n), 0.0, 1.0);
         c.rgb = mix(c.rgb, max(iTop.rgb, iLit.rgb), sky);
-        vColor = vec4(c.rgb * mix(uLum, SKY, sky) * iMisc.y, 1.0) * iMisc.x;
+        vColor = vec4(calm(c.rgb) * mix(uLum, SKY, sky) * iMisc.y, 1.0) * iMisc.x;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(place(position)), 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -158,6 +166,7 @@ export const cylMaterial = (u, pages) =>
     fragmentShader: /* glsl */ `
       ${PAGE}
       ${PAGES}
+      ${CALM}
       ${SKY}
       varying vec2 vUv;
       varying float vAway, vSky;
@@ -167,7 +176,7 @@ export const cylMaterial = (u, pages) =>
       void main() {
         if (vAway > 0.0) discard; // the far half of the body: glass would show it through the near one
         vec4 c = vBody > 0.5 && vPage > -0.5 ? atlas(vPage, clamp(vUv, vRect.xy, vRect.zw)) : vec4(vTop.rgb * vTop.a, vTop.a);
-        c.rgb *= mix(vLum, SKY, 0.8 * clamp(vSky, 0.0, 1.0));
+        c.rgb = calm(c.rgb) * mix(vLum, SKY, 0.8 * clamp(vSky, 0.0, 1.0));
         c *= vAlpha * above();
         if (c.a < 0.004) discard;
         gl_FragColor = c;
@@ -233,6 +242,7 @@ export const flatMaterial = (u, pages, soft) =>
     fragmentShader: /* glsl */ `
       ${PAGE}
       ${PAGES}
+      ${CALM}
       uniform float uSoft;
       varying vec2 vUv, vUvB;
       varying vec3 vRim;
@@ -244,7 +254,7 @@ export const flatMaterial = (u, pages, soft) =>
         if (vMisc.y > 0.0) c = mix(c, vMisc.w < -0.5 ? vec4(0.0) : atlas(vMisc.w, clamp(vUvB, vRectB.xy, vRectB.zw)), vMisc.y);
         c.rgb = mix(c.rgb, vLit.rgb * c.a, vLit.a);
         float rim = max(0.0, vRim.z / max(length(vRim.xy), 0.01));
-        c.rgb = mix(c.rgb * vLum, vec3(0.5, 0.52, 0.76) * c.a, 0.85 * rim * rim);
+        c.rgb = mix(calm(c.rgb) * vLum, vec3(0.5, 0.52, 0.76) * c.a, 0.85 * rim * rim);
         c *= vMisc.x * above();
         if (uSoft < 0.5) {
           if (c.a < 0.996 || vGlow > 0.5) discard;
