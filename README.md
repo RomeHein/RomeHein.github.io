@@ -56,7 +56,9 @@ the face is out of sight again (`js/orientation.js`). So nothing appears or disa
 The cube, the tower and the columns stand on a circuit board as large as the view (`js/city.js`): chips for buildings,
 windows, copper with light running along it. It is one square tile, repeated, and drawn first. `STANDS` holds the feet of
 what stands on it: the board draws their pads and shadows and leaves the place clear, so what moves there or changes size
-has to be moved there too. `cityTint()` gives the city's light the colour of the open face, `cityPower()` switches it on
+has to be moved there too. In the intro
+(`js/intro.js`), the tower and the columns come up through the board: `SILLS` (`scene.js`) says where each one meets it,
+and nothing of them is drawn below (`above()`, `shaders.js`). `cityTint()` gives the city's light the colour of the open face, `cityPower()` switches it on
 from the cube outwards.
 
 ### The safe

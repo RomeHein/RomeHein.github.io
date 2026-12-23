@@ -104,7 +104,7 @@ const material = (u, tex) =>
         if (g2 > 0.0) g2 *= bar(y, -hw, hw, vGlow.y);
         float e = fwidth(vAt.y) * 0.7 + 1e-4, core = 1.0 - smoothstep(hw - e, hw + e, d), glow = 1.0 - (1.0 - g1) * (1.0 - g2);
         glow *= vHalo.a * (1.0 - core);
-        float a = (core + glow) * vColor.a;
+        float a = (core + glow) * vColor.a * above();
         if (a <= 0.003) discard;
         gl_FragColor = vec4((vColor.rgb * core + vHalo.rgb * glow) / (core + glow) * a, a);
       }`,

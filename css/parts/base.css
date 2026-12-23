@@ -242,7 +242,7 @@
 }
 .tower .side {
   width: 336px;
-  height: 835px;
+  height: 895px; /* (60 px of it under the board) */
   margin: -700px 0 0 -168px;
 }
 .tower .f-front {

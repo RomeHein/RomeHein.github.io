@@ -5,7 +5,7 @@
    a seat on top, soldered to their traces, for a rabbit (faces/rabbits.js).
    ===================================================================== */
 import { div, reduce } from "./core.js";
-import { bgBack, bgFront } from "./scene.js";
+import { SILLS, bgBack, bgFront } from "./scene.js";
 import { ROLL } from "./orientation.js";
 
 export const BGC = { cubes: [], traces: [] };
@@ -20,13 +20,15 @@ const BG_LAYOUT = [
 /* the seats: { at: where it is in the world, g: its column, feeds: the light in its traces } */
 export const SEATS = {};
 export const SEAT = { r: 31, pads: [-11, 0, 11], out: 41 }; // the foot's radius; its pads, on three sides, and how far out they go
+const ROOT = 60; // px of a column under the board: it comes out a little too far before it settles (intro.js)
 const GRADIENTS = `<defs><linearGradient id="bgcLit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2383"/><stop offset=".6" stop-color="#2a1868"/><stop offset="1" stop-color="#1c1050"/></linearGradient>
     <linearGradient id="bgcDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1050"/><stop offset="1" stop-color="#080a3a"/></linearGradient></defs>`;
 export function buildBgCubes() {
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   BG_LAYOUT.forEach(c => {
-    const { cx, cy, S, H } = c,
+    const { cx, cy, S } = c,
+      H = c.H + ROOT,
       k = 0.7071,
       q = 0.4082,
       r = 0.8165;
@@ -129,6 +131,7 @@ export function buildBgCubes() {
     });
     g.style.opacity = 1; // (seen through, they would show the city behind them)
     g.querySelectorAll(".bgc-pulse").forEach(el => BGC.traces.push(el));
+    SILLS[c.layer].find(v => !v.w).set(cx, S * k, cy + S * q + c.H * r, 1);
     BGC.cubes.push({ g, c });
     if (c.seat) SEATS[c.seat.id] = { at: top(c.seat.u, c.seat.v), g, feeds: g.querySelectorAll(".bgc-feed") };
   });

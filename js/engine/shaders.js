@@ -19,6 +19,7 @@ export const SHARED = {
 export const PAGE = /* glsl */ `
 uniform vec4 uView, uPage;
 uniform vec3 uGlow;
+uniform vec4 uSill[3];
 uniform float uScale, uTime, uPower;
 vec2 pagePx() { return vec2(gl_FragCoord.x / uView.x, uView.y - gl_FragCoord.y / uView.x); }
 vec2 worldPx() { return (pagePx() - uView.zw) / uScale; }
@@ -27,6 +28,17 @@ vec3 pageBg() {
   float t = length((pagePx() - vec2(0.3 * uPage.x, 0.0)) / vec2(1400.0, 900.0));
   vec3 a = vec3(11.0, 14.0, 85.0) / 255.0, b = vec3(7.0, 9.0, 65.0) / 255.0, c = vec3(3.0, 4.0, 42.0) / 255.0;
   return t < 0.45 ? mix(a, b, t / 0.45) : mix(b, c, clamp((t - 0.45) / 0.55, 0.0, 1.0));
+}
+// What stands on the board shows only above it: it comes up through it (intro.js). uSill, for each: its middle and half its
+// width on screen, how low its front corner touches the board, 1. How much of the pixel is above: 0…1
+float above() {
+  if (uSill[0].w < 0.5) return 1.0;
+  vec2 w = worldPx();
+  for (int i = 0; i < 3; i++) {
+    float x = abs(w.x - uSill[i].x);
+    if (uSill[i].w > 0.5 && x < uSill[i].y + 3.0) return clamp((uSill[i].z - x * 0.57735 - w.y) * uScale * uView.x + 0.5, 0.0, 1.0);
+  }
+  return 1.0;
 }
 `;
 /* premultiplied "over", drawn in the order given (three.js would sort see-through objects by itself) */
@@ -79,7 +91,11 @@ export const boxMaterial = u =>
     fragmentShader: /* glsl */ `
       ${PAGE}
       varying vec4 vColor;
-      void main() { gl_FragColor = vColor; }`,
+      void main() {
+        float a = above();
+        if (a <= 0.0) discard;
+        gl_FragColor = vColor * a;
+      }`,
     side: THREE.DoubleSide,
     ...OVER,
   });
@@ -136,7 +152,7 @@ export const cylMaterial = (u, pages) =>
         if (vAway > 0.0) discard; // the far half of the body: glass would show it through the near one
         vec4 c = vBody > 0.5 && vPage > -0.5 ? atlas(vPage, clamp(vUv, vRect.xy, vRect.zw)) : vec4(vTop.rgb * vTop.a, vTop.a);
         c.rgb *= vLum;
-        c *= vAlpha;
+        c *= vAlpha * above();
         if (c.a < 0.004) discard;
         gl_FragColor = c;
       }`,
@@ -204,7 +220,7 @@ export const flatMaterial = (u, pages, soft) =>
         if (vMisc.y > 0.0) c = mix(c, vMisc.w < -0.5 ? vec4(0.0) : atlas(vMisc.w, clamp(vUvB, vRectB.xy, vRectB.zw)), vMisc.y);
         c.rgb = mix(c.rgb, vLit.rgb * c.a, vLit.a);
         c.rgb *= vLum;
-        c *= vMisc.x;
+        c *= vMisc.x * above();
         if (uSoft < 0.5) {
           if (c.a < 0.996 || vGlow > 0.5) discard;
           c.a = 1.0;

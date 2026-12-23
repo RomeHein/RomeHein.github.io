@@ -1,14 +1,14 @@
 /* =====================================================================
-   INTRO — the cube rises out of the dark, then the tower; a pick-and-place
-   column lowers the core chip onto its pads; everything powers up.
+   INTRO — the columns and the tower pop up out of the board, the cube falls
+   onto its pads; a pick-and-place column lowers the core chip onto its pads; everything powers up.
    ===================================================================== */
 import { $, $$, box, div, eout, hurry, reduce, tween, view } from "./core.js";
-import { board, placeTower } from "./scene.js";
+import { TOWER, board, placeTower } from "./scene.js";
 import { BGC, SEATS, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
 import { nixieWarmUp, marqueeTick } from "./tower.js";
 import { sinkCube } from "./orientation.js";
-import { cityPower, cityShadow } from "./city.js";
+import { cityPower, cityShadow, cityWave } from "./city.js";
 
 export const INTRO = { dark: true };
 const easeBack = t => {
@@ -32,46 +32,54 @@ function powerUp() {
   document.body.classList.remove("intro");
 }
 const skipped = () => reduce || !view.renderer;
-/* before the first frame is drawn: everything is down, in the dark */
+/* a column (its place in BGC.cubes) or the tower, out of the board: 0 flush with it, 1 in place */
+function rise(i, t) {
+  const { g, c } = BGC.cubes[i],
+    dy = c.H * 0.8165 * (1 - t);
+  g.style.transform = `translateY(${dy.toFixed(1)}px)`;
+  if (c.seat) SEATS[c.seat.id].put(dy, 1);
+  cityShadow(2 + i, Math.max(0, Math.min(1, t)));
+}
+function riseTower(t) {
+  placeTower((TOWER.foot + 700) * 0.8165 * (1 - t));
+  cityShadow(1, Math.max(0, Math.min(1, t)));
+}
+const HIGH = 1300; // px: where the cube falls from, out of view
+/* before the first frame is drawn: only the board, in the dark, the columns' tops level with it */
 export function setIntro() {
   if (skipped()) return;
   $("#world").classList.add("off");
   cityPower(0);
-  for (let i = 0; i < 6; i++) cityShadow(i, 0);
-  sinkCube(820);
-  placeTower(1000);
-  BGC.cubes.forEach(({ g, c }) => {
-    g.style.transform = "translateY(700px)";
-    g.style.opacity = 0;
-    if (c.seat) SEATS[c.seat.id].put(700, 0);
-  });
-  CHIPBOX.r.style.visibility = "hidden"; // not there while the cube rises
+  sinkCube(-HIGH);
+  cityShadow(0, 0);
+  riseTower(0);
+  BGC.cubes.forEach((_, i) => rise(i, 0));
+  CHIPBOX.r.style.visibility = "hidden"; // not there while the cube falls
 }
 export async function intro() {
   if (skipped()) return powerUp();
   hurry(6000);
-  await wait(250);
-  BGC.cubes.forEach(({ g, c }, i) =>
-    setTimeout(
-      () =>
-        tween(
-          1400,
-          t => {
-            g.style.transform = `translateY(${(700 * (1 - t)).toFixed(1)}px)`;
-            g.style.opacity = Math.min(1, t * 1.6);
-            cityShadow(2 + i, Math.min(1, t * t));
-            if (c.seat) SEATS[c.seat.id].put(700 * (1 - t), Math.min(1, t * 1.6));
-          },
-          easeBack,
-        ),
-      c.layer === "front" ? 1500 : 120 * i,
-    ),
-  );
-  // 1) the cube rises out of the dark, 2) the tower follows
-  const cubeUp = tween(1250, t => (sinkCube(820 * (1 - t)), cityShadow(0, Math.min(1, t * t))), easeBack);
-  await wait(550);
-  await tween(1150, t => (placeTower(1000 * (1 - t)), cityShadow(1, Math.min(1, t * t))), easeBack);
-  await cubeUp;
+  await wait(500);
+  // 1) the columns and the tower pop up out of the board, from the back to the front
+  const up = (after, ms, fn) => wait(after).then(() => tween(ms, fn, easeBack));
+  BGC.cubes.forEach((_, i) => up([0, 130, 330, 480][i], 900, t => rise(i, t)));
+  up(180, 1050, riseTower);
+  await wait(950);
+  // 2) the cube falls onto its pads: a wave runs through the copper, and it bounces once, barely
+  const fall = (from, ms, ease) =>
+    tween(
+      ms,
+      t => {
+        const h = from * (1 - t);
+        sinkCube(-h);
+        cityShadow(0, Math.max(0, 1 - h / 420) ** 2);
+      },
+      ease,
+    );
+  await fall(HIGH, 620, t => t * t);
+  tween(1300, cityWave, eout);
+  await fall(16, 220, t => (2 * t - 1) ** 2); // (up and down again)
+  await wait(120);
   // 3) the pick-and-place column (high above the view) lowers the chip onto its pads; a light pool gathers underneath
   const col = div("mk-g", board, { left: 280, top: 280 });
   box(col, -20, -20, 40, 40, 10, "col-nozzle", 14);
@@ -83,7 +91,7 @@ export async function intro() {
   setLift(760);
   CHIPBOX.r.style.visibility = "";
   await tween(
-    1500,
+    1250,
     t => {
       setLift(760 * (1 - t));
       glow.style.opacity = 0.15 + 0.6 * t;

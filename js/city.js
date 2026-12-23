@@ -9,7 +9,7 @@
    ===================================================================== */
 import * as THREE from "three";
 import { eio, reduce, tween, view } from "./core.js";
-import { AT, VIEW, towerStage } from "./scene.js";
+import { AT, TOWER, VIEW, towerStage } from "./scene.js";
 import { BGC } from "./background.js";
 import { background, rig } from "./engine/view.js";
 import { PAGE, SHARED, OVER } from "./engine/shaders.js";
@@ -43,6 +43,7 @@ const onGround = (sx, sy) => {
 /* what stands on the board: the middle of its foot, half its side, how much of its shadow is there (the intro). First
    the cube, then the tower, then the columns in their order */
 const STANDS = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)),
+  WAVE = { value: 0 },
   MARGIN = 30; // px kept clear around each
 const CITY = { routes: [], chips: [], tiles: [], pulses: [], mesh: null };
 
@@ -163,6 +164,7 @@ function paint() {
 const AIR = /* glsl */ `
 ${PAGE}
 uniform vec4 uStands[6];
+uniform float uWave;
 varying vec3 vP;
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
 float rect(vec2 p, vec2 half_) { vec2 q = abs(p) - half_; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
@@ -173,7 +175,7 @@ float shade() {
     vec4 s = uStands[i];
     if (s.z < 0.0) continue;
     vec2 p = vP.xz - s.xy;
-    float reach = max(260.0 - up, 40.0), foot = exp(-max(rect(p, vec2(s.z)), 0.0) / 20.0) * exp(-up / 30.0),
+    float reach = max(260.0 * s.w - up, 40.0), foot = exp(-max(rect(p, vec2(s.z)), 0.0) / 20.0) * exp(-up / 30.0),
       thrown = (1.0 - smoothstep(-8.0, 12.0, rect(p - vec2(0.5 * reach, 0.0), vec2(s.z + 0.5 * reach, s.z)))) * (1.0 - smoothstep(0.0, reach, p.x - s.z));
     left *= 1.0 - s.w * max(0.72 * foot, 0.6 * thrown);
   }
@@ -181,12 +183,14 @@ float shade() {
 }
 float around() { return length(vP.xz); }
 float power() { return smoothstep(0.0, 260.0, uPower * 2400.0 - around()); }
+// the wave that runs through the board when the cube lands
+float wave() { float d = around() - uWave * 2300.0; return uWave <= 0.0 ? 0.0 : exp(-d * d / (d > 0.0 ? 900.0 : 26000.0)) * (1.0 - uWave); }
 float pool() { float d = around() / 760.0; return exp(-d * d); }
 vec3 air(vec3 c) {
   vec2 w = worldPx();
   return mix(c, pageBg(), smoothstep(620.0, -60.0, w.y) * 0.62);
 }`;
-const uniforms = u => ({ ...SHARED, uStands: { value: STANDS }, ...u });
+const uniforms = u => ({ ...SHARED, uStands: { value: STANDS }, uWave: WAVE, ...u });
 function ground(map) {
   const g = new THREE.PlaneGeometry(1, 1),
     m = new THREE.ShaderMaterial({
@@ -208,7 +212,7 @@ function ground(map) {
             vec4 s = uStands[i];
             if (s.z < 0.0) continue;
             vec2 q = vP.xz - s.xy, a = abs(q);
-            float d = rect(q, vec2(s.z)), along = a.x > a.y ? q.y : q.x, w = max(fwidth(along), 0.01);
+            float d = rect(q, vec2(s.z)), along = a.x > a.y ? q.y : q.x, w = 1.2 / (uView.x * uScale);
             if (d > ${MARGIN + 2}.0) continue;
             t = mix(t, vec3(0.3, 0.0, 0.0), 1.0 - smoothstep(${MARGIN}.0 - 1.0, ${MARGIN}.0, d));
             pad = max(pad, (1.0 - smoothstep(5.0 - w, 5.0 + w, abs(mod(along, 22.0) - 11.0))) * (1.0 - smoothstep(15.0 - w, 15.0 + w, d)) * smoothstep(-14.0 - w, -14.0 + w, d) * step(abs(along), s.z - 8.0));
@@ -218,6 +222,7 @@ function ground(map) {
           vec3 c = vec3(0.06, 0.065, 0.3) * (0.45 + 2.2 * t.r) * (0.75 + 0.9 * p);
           c = mix(c, vec3(0.2, 0.21, 0.58) * (0.7 + 0.5 * p) + uGlow * 0.42 * p, t.g * (0.6 + 0.4 * on));
           c += (uGlow * 0.8 + 0.15) * t.b * on * (0.6 + 1.2 * p);
+          c += (uGlow * 0.9 + 0.1) * wave() * (0.1 + 1.1 * t.g + t.b);
           c = mix(c, vec3(0.36, 0.33, 0.72) + uGlow * 0.3 * p, pad * 0.9);
           c = mix(c, vec3(0.6, 0.62, 0.95), ink * 0.35);
           gl_FragColor = vec4(air(c * shade()), 1.0);
@@ -243,9 +248,17 @@ function foot() {
   m.renderOrder = 400;
   view.before.push(() => {
     m.visible = innerWidth <= 1100;
-    STANDS[1].z = towerStage.visible ? 168 : -1; // (they do without the tower)
+    STANDS[1].z = towerStage.visible ? TOWER.half : -1; // (they do without the tower)
   });
   return m;
+}
+/* is a chip in the way of what stands there: on its place, or in front of it and tall enough to show over it? (Everything
+   that stands there is drawn over the city.) h px up is, on screen, h px further right and back on the board */
+function hides(v, x, z, { w, d, h }) {
+  const over = (up, room) => Math.abs(x + up - v.x) < v.z + room + (w * G) / 2 && Math.abs(z - up - v.y) < v.z + room + (d * G) / 2;
+  if (over(0, MARGIN)) return true;
+  for (let up = 0; up <= h; up += 8) if (over(up, 0)) return true;
+  return false;
 }
 function buildings() {
   const g = new THREE.InstancedBufferGeometry(),
@@ -259,8 +272,7 @@ function buildings() {
     for (const c of CITY.chips) {
       const x = tx * T + (c.x + c.w / 2) * G,
         z = tz * T + (c.z + c.d / 2) * G;
-      // (nothing in the way of what stands there)
-      if (STANDS.some(s => Math.abs(x - s.x) < s.z + MARGIN + (c.w * G) / 2 && Math.abs(z - s.y) < s.z + MARGIN + (c.d * G) / 2)) continue;
+      if (STANDS.some(v => hides(v, x, z, c))) continue;
       where.push(x, z, c.kind, c.seed);
       size.push(c.w * G - 6, c.h, c.d * G - 6);
     }
@@ -313,7 +325,7 @@ function buildings() {
             vec3 lamp = fract(h * 57.0) < 0.22 ? vec3(1.0, 0.68, 0.36) : mix(uGlow, vec3(0.62, 0.6, 1.0), 0.35);
             c += lamp * pane * lit * on * (left ? 0.85 : 1.0);
           }
-          c += uGlow * p * 0.3 * down; // the board's light from below
+          c += uGlow * (p * 0.3 + wave() * 0.7) * down; // the board's light from below
         }
         gl_FragColor = vec4(air(c * shade()), 1.0);
       }`,
@@ -467,7 +479,7 @@ export function buildCity() {
       if (sx > -1150 && sx < 2600 && sy > -430 && sy < 1330) CITY.tiles.push([x, z]);
     }
   STANDS[0].set(0, 0, 280, 1);
-  STANDS[1].set(...onGround(AT.tower[0], AT.tower[1] + 135 * 0.8165), 168, 1); // (its walls: base.css)
+  STANDS[1].set(...onGround(AT.tower[0], AT.tower[1] + TOWER.foot * 0.8165), TOWER.half, 1);
   BGC.cubes.forEach(({ c }, i) => STANDS[2 + i].set(...onGround(c.cx, c.cy + c.H * 0.8165), c.S / 2, 1));
   plan();
   const scene = new THREE.Scene(),
@@ -520,6 +532,11 @@ export function cityTint(color) {
 /* the shadow of what lands there (its place in STANDS), 0…1 */
 export function cityShadow(i, k) {
   STANDS[i].w = k;
+  view.dirty = true;
+}
+/* the wave of the cube's landing: how far it is, 0…1 */
+export function cityWave(k) {
+  WAVE.value = k < 1 ? k : 0;
   view.dirty = true;
 }
 /* how far its light has spread, 0…1 */
