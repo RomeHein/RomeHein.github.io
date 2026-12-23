@@ -6,6 +6,9 @@
    ===================================================================== */
 import { div, reduce } from "../core.js";
 import { mkG } from "./kit.js";
+import { mtv, qMat } from "../math.js";
+import { Q } from "../orientation.js";
+import { cubeLight } from "../scene.js";
 
 const N = 8, // sides
   TABLE = [13.5, 9], // the flat top: its radius, how high over the widest part
@@ -16,9 +19,9 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   sub = (a, b) => a.map((v, i) => v - b[i]),
   cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   unit = a => a.map(v => v / Math.hypot(...a));
-const EYE = unit([-1, 1, 1]), // from the face, once it is up
-  LAMP = unit([-0.9, -0.25, 1.1]),
-  HALF = unit(EYE.map((v, i) => v + LAMP[i]));
+const LAMP = unit([-0.9, -1.1, -0.25]); // where its light comes from, in the world
+/* a direction of the cube, seen from the face */
+const onFace = ([x, y, z]) => [x, -z, y];
 
 /* its facets: around the table, between table and girdle, then down to the tip */
 function facets() {
@@ -56,15 +59,19 @@ export function gem(g) {
   return (a, heat) => {
     stone.style.transform = `rotateZ(${(a % 360).toFixed(2)}deg)`;
     const c = Math.cos(a * rad),
-      s = Math.sin(a * rad);
+      s = Math.sin(a * rad),
+      // the viewer and the lamp, whichever way the cube is turned
+      eye = onFace(cubeLight.uCam.value.toArray()),
+      lamp = onFace(mtv(qMat(Q), LAMP)),
+      half = unit(eye.map((v, i) => v + lamp[i]));
     for (const { n, i, red, white } of list) {
       const m = [n[0] * c - n[1] * s, n[0] * s + n[1] * c, n[2]];
-      if (dot(m, EYE) <= 0) continue; // (turned away)
+      if (dot(m, eye) <= 0) continue; // (turned away)
       // what comes back from inside changes from one facet to the next
       const inside = i ? 0.5 + 0.5 * Math.sin(a * rad * 3 + i * 2.1) : 0.45;
-      red.style.opacity = Math.min(1, 0.12 + 0.6 * Math.max(0, dot(m, LAMP)) + 0.35 * inside + heat).toFixed(3);
-      white.style.opacity = Math.min(1, 0.9 * Math.max(0, dot(m, HALF)) ** 22 + 0.22 * inside ** 6 + 0.75 * heat).toFixed(3);
+      red.style.opacity = Math.min(1, 0.12 + 0.6 * Math.max(0, dot(m, lamp)) + 0.35 * inside + heat).toFixed(3);
+      white.style.opacity = Math.min(1, 0.9 * Math.max(0, dot(m, half)) ** 22 + 0.22 * inside ** 6 + 0.75 * heat).toFixed(3);
     }
   };
 }
-export const gemSpin = now => (reduce ? 20 : now * 0.03);
+export const gemSpin = s => (reduce ? 0 : s * 30); // how far it turns in `s` seconds

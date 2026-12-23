@@ -11,6 +11,11 @@
   transform: rotateX(-90deg) translateZ(280.5px);
   transform-style: preserve-3d;
   pointer-events: none;
+  --dims: 1; /* gears, discs and ruby too: all of it gets darker as the face turns aside */
+}
+.cube .bottom > .vt-lines {
+  z-index: 2; /* over the face's shades, like the other faces' traces */
+  --dims: 1;
 }
 .cube .bottom {
   background: #1a1e57;

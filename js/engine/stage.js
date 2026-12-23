@@ -151,7 +151,7 @@ export class Stage {
     this.away = false; // drawn, but turned away from the viewer (orientation.js)
     this.relist = true;
     this.waiting = [];
-    this.u = { ...light, uLum: { value: 1 }, uStand: { value: new THREE.Vector4(0, 0, 0, 1) } };
+    this.u = { ...light, uLum: { value: new THREE.Vector3(1, 1, 1) }, uStand: { value: new THREE.Vector4(0, 0, 0, 1) } };
     this.build();
     root.ownStage = this;
     root.join(this);

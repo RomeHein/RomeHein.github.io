@@ -38,6 +38,7 @@ for (const k in faces) {
   Object.assign(faces[k], { sight: s, out, until: 0, gone: null });
   faces[k].stage.u.uStand.value.set(...FACE_N[k], out);
 }
+const SAFE = { dark: [0.33, 0.35, 0.54], lit: [0.52, 0.42, 0.68] };
 export let Q = HOME;
 let turning = null,
   lift = 0; // how low the cube still is (the intro raises it)
@@ -62,7 +63,9 @@ export function applyQ(q = Q) {
     f.stage.away = f.sight <= 0;
     f.d.style.opacity = +((1 - up) * (1 - lit)).toFixed(3);
     f.l.style.opacity = +lit.toFixed(3);
-    f.stage.u.uLum.value = lum < 0.985 ? lum : 1;
+    // (the safe is all bright metal: turned aside, it takes less light, in the colours of the cube's sides)
+    if (k === "bottom") f.stage.u.uLum.value.set(...SAFE.dark.map((v, i) => v + (SAFE.lit[i] - v) * lit + (1 - v) * up));
+    else f.stage.u.uLum.value.setScalar(lum < 0.985 ? lum : 1);
   }
   view.dirty = true;
 }

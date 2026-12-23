@@ -54,7 +54,7 @@ const PLACE = /* glsl */ `
 attribute vec4 iR0, iR1, iR2;
 uniform vec3 uLight, uCam;
 uniform vec4 uStand; // which way the face of the cube looks, how far what stands on it has come up (0…1)
-uniform float uLum;
+uniform vec3 uLum; // the light the face gets
 vec3 place(vec3 p) { vec4 v = vec4(p, 1.0); return vec3(dot(iR0, v), dot(iR1, v), dot(iR2, v)); }
 vec3 stand(vec3 p) { return p - uStand.xyz * max(dot(p, uStand.xyz) - 280.0, 0.0) * (1.0 - uStand.w); }
 vec3 turn(vec3 v) { return vec3(dot(iR0.xyz, v), dot(iR1.xyz, v), dot(iR2.xyz, v)); }
@@ -110,7 +110,8 @@ export const cylMaterial = (u, pages) =>
       varying vec2 vUv;
       varying float vAway;
       flat varying vec4 vTop, vRect;
-      flat varying float vBody, vPage, vAlpha, vLum;
+      flat varying float vBody, vPage, vAlpha;
+      flat varying vec3 vLum;
       void main() {
         if (iMisc.x <= 0.002) { ${NOWHERE}; return; }
         vBody = abs(normal.z) < 0.5 ? 1.0 : 0.0;
@@ -147,7 +148,8 @@ export const cylMaterial = (u, pages) =>
       varying vec2 vUv;
       varying float vAway;
       flat varying vec4 vTop, vRect;
-      flat varying float vBody, vPage, vAlpha, vLum;
+      flat varying float vBody, vPage, vAlpha;
+      flat varying vec3 vLum;
       void main() {
         if (vAway > 0.0) discard; // the far half of the body: glass would show it through the near one
         vec4 c = vBody > 0.5 && vPage > -0.5 ? atlas(vPage, clamp(vUv, vRect.xy, vRect.zw)) : vec4(vTop.rgb * vTop.a, vTop.a);
@@ -174,7 +176,8 @@ export const flatMaterial = (u, pages, soft) =>
       varying vec2 vUv, vUvB;
       flat varying vec4 vRect, vRectB, vColor, vLit;
       flat varying vec4 vMisc; // opacity, mix, page, page of the second
-      flat varying float vLum, vGlow;
+      flat varying float vGlow;
+      flat varying vec3 vLum;
       void main() {
         vec2 l = mix(iRect.xy, iRect.zw, position.xy);
         vec3 X = turn(vec3(1.0, 0.0, 0.0)), Y = turn(vec3(0.0, 1.0, 0.0)), Z = turn(vec3(0.0, 0.0, 1.0)), p;
@@ -206,7 +209,7 @@ export const flatMaterial = (u, pages, soft) =>
         vColor = iColor;
         vLit = vec4(iLit.rgb, iLit.a * clamp(-1.3 * dot(uLight, normalize(Z)), 0.0, 1.0));
         vMisc = vec4(iMisc.xy, iMore.xy);
-        vLum = (dims > 0.5 ? uLum : 1.0) * iMore.w;
+        vLum = (dims > 0.5 ? uLum : vec3(1.0)) * iMore.w;
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}
@@ -214,7 +217,8 @@ export const flatMaterial = (u, pages, soft) =>
       uniform float uSoft;
       varying vec2 vUv, vUvB;
       flat varying vec4 vRect, vRectB, vColor, vLit, vMisc;
-      flat varying float vLum, vGlow;
+      flat varying float vGlow;
+      flat varying vec3 vLum;
       void main() {
         vec4 c = vMisc.z < -0.5 ? vec4(vColor.rgb * vColor.a, vColor.a) : atlas(vMisc.z, clamp(vUv, vRect.xy, vRect.zw));
         if (vMisc.y > 0.0) c = mix(c, vMisc.w < -0.5 ? vec4(0.0) : atlas(vMisc.w, clamp(vUvB, vRectB.xy, vRectB.zw)), vMisc.y);

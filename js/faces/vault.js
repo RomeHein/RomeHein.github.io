@@ -24,7 +24,7 @@ import { faces, towerTop } from "../scene.js";
 import { ICONS, onSecret, wave } from "../board.js";
 import { BO } from "../blackout.js";
 import { Pen } from "../engine/pen.js";
-import { ROLL, sinkCube } from "../orientation.js";
+import { Q, ROLL, seen, sinkCube } from "../orientation.js";
 import { vaultPanel } from "../panel.js";
 import { RABBITS, muzzle, rabbitBurst, rabbitDraw, rabbitGlow, rabbitShow, rabbitTurn } from "./rabbits.js";
 import { mkG } from "./kit.js";
@@ -108,10 +108,11 @@ const around = (r, n, f) => Array.from({ length: n }, (_, i) => f(C + r * Math.c
 export function buildVault() {
   const { wall, group: g } = faces.bottom;
   // the plate everything is set on, with the well of the door
-  const plate = div("board-svg", wall, null, "svg");
-  plate.setAttribute("viewBox", "0 0 560 560");
-  plate.innerHTML =
-    `<rect class="vt-edge" x="5" y="5" width="550" height="550" rx="7"/><rect class="vt-panel" x="12" y="12" width="536" height="536" rx="5"/>` +
+  const [plate, lines] = ["board-svg", "board-svg vt-lines"].map(cls => div(cls, wall, null, "svg"));
+  for (const s of [plate, lines]) s.setAttribute("viewBox", "0 0 560 560");
+  plate.innerHTML = `<rect class="vt-panel" x="12" y="12" width="536" height="536" rx="5"/>`;
+  lines.innerHTML =
+    `<rect class="vt-edge" x="5" y="5" width="550" height="550" rx="7"/>` +
     [222, 240, 258].map(r => `<circle class="vt-wave" cx="280" cy="280" r="${r}"/>`).join("") +
     KNOB_AT.map(([x, y]) => `<circle class="vt-sink" cx="${x}" cy="${y}" r="50"/>`).join("") +
     [[20, 20], [540, 20], [540, 540], [20, 540]].map(([x, y]) => `<circle class="vt-screw" cx="${x}" cy="${y}" r="4.6"/><path class="vt-cut" d="M${x - 3} ${y - 3}l6 6"/>`).join("") +
@@ -170,7 +171,7 @@ export function buildVault() {
   for (let i = 0; i < 5; i++) box(mkG(parts.wheel, 0, 0, `rotateZ(${i * 72 + 18}deg)`), 18.5, -2.2, 4.5, 4.4, 9, "vt-claw", 29);
   parts.stone = mkG(parts.top, 0, 0, `translateZ(${GEM}px)`);
   parts.gem = gem(parts.stone);
-  parts.gem(gemSpin(0), 0);
+  parts.gem(gemAt, 0);
   parts.balance = balance(g);
 
   RABBITS.forEach((r, i) => {
@@ -623,14 +624,20 @@ function shine(now) {
     pen.disc(sx, sy, 5 * k + 1, [255, 255, 255, k], [255, 255, 255, 0]);
   }
 }
-let then = 0;
+let then = 0,
+  gemAt = 20, // how far the ruby has turned (deg): it stops while the face is not up
+  gemLit = ""; // what it was last lit for
 function tick(now) {
-  if (VAULT.open) settle(Math.min(0.034, (now - then) / 1000));
+  const dt = Math.min(0.034, (now - then) / 1000);
+  if (VAULT.open) settle(dt);
   then = now;
   if (VAULT.open) {
     parts.balance(now);
-    parts.gem(gemSpin(now), VAULT.heat);
+    gemAt += gemSpin(dt);
   }
+  // its facets catch the light as the cube rolls, too
+  const lit = `${gemAt} ${VAULT.heat} ${Q}`;
+  if (lit !== gemLit && (VAULT.open || seen("bottom"))) parts.gem(gemAt, VAULT.heat), (gemLit = lit);
   if (VAULT.tall > 0) lift(now);
   rabbitDraw(now, VAULT.open);
   const popping = RABBITS.some(r => r.burst !== null),
