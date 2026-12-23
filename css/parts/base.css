@@ -228,7 +228,7 @@
   transform: rotateY(-90deg) translateZ(280px);
 }
 
-/* tower: T = 340 footprint, 1400 tall */
+/* tower: T = 336 footprint; it stands on the board (js/city.js) */
 .tower {
   --A: 45deg;
 }
@@ -242,7 +242,7 @@
 }
 .tower .side {
   width: 336px;
-  height: 1400px;
+  height: 835px;
   margin: -700px 0 0 -168px;
 }
 .tower .f-front {

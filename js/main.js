@@ -14,7 +14,7 @@ import { fitLabels } from "./faces/kit.js";
 import { buildVault, vaultClose, vaultOpen } from "./faces/vault.js";
 import { buildRabbits } from "./faces/rabbits.js";
 import { buildBgCubes } from "./background.js";
-import { buildCity, cityTint } from "./city.js";
+import { buildCity, cityTint, UNDER } from "./city.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
 import { applyQ, bring, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
@@ -141,8 +141,8 @@ function resize() {
       h = Math.round(700 * s),
       far = Math.min(W / 1420, h / 880),
       mix = (a, b) => a + (b - a) * back;
-    canvas.style.height = h + "px";
-    fit({ w: W, h, s: mix(s, far), tx: mix(W / 2 - 600 * s, W / 2 - 722 * far), ty: mix(-120 * s, (h - 880 * far) / 2) });
+    canvas.style.height = h + UNDER + "px"; // (its end is under the panel)
+    fit({ w: W, h: h + UNDER, s: mix(s, far), tx: mix(W / 2 - 600 * s, W / 2 - 722 * far), ty: mix(-120 * s, (h - 880 * far) / 2) });
   }
   towerStage.show(wide || back > 0);
   glassStage.show(wide || back > 0);

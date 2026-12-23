@@ -106,7 +106,7 @@ const material = (u, tex) =>
         glow *= vHalo.a * (1.0 - core);
         float a = (core + glow) * vColor.a;
         if (a <= 0.003) discard;
-        gl_FragColor = vec4(sunk((vColor.rgb * core + vHalo.rgb * glow) / (core + glow), 1.0) * a, a);
+        gl_FragColor = vec4((vColor.rgb * core + vHalo.rgb * glow) / (core + glow) * a, a);
       }`,
     side: THREE.DoubleSide,
     ...OVER,

@@ -8,7 +8,7 @@ import { BGC, SEATS, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
 import { nixieWarmUp, marqueeTick } from "./tower.js";
 import { sinkCube } from "./orientation.js";
-import { cityPower } from "./city.js";
+import { cityPower, cityShadow } from "./city.js";
 
 export const INTRO = { dark: true };
 const easeBack = t => {
@@ -37,6 +37,7 @@ export function setIntro() {
   if (skipped()) return;
   $("#world").classList.add("off");
   cityPower(0);
+  for (let i = 0; i < 6; i++) cityShadow(i, 0);
   sinkCube(820);
   placeTower(1000);
   BGC.cubes.forEach(({ g, c }) => {
@@ -58,6 +59,7 @@ export async function intro() {
           t => {
             g.style.transform = `translateY(${(700 * (1 - t)).toFixed(1)}px)`;
             g.style.opacity = Math.min(1, t * 1.6);
+            cityShadow(2 + i, Math.min(1, t * t));
             if (c.seat) SEATS[c.seat.id].put(700 * (1 - t), Math.min(1, t * 1.6));
           },
           easeBack,
@@ -66,9 +68,9 @@ export async function intro() {
     ),
   );
   // 1) the cube rises out of the dark, 2) the tower follows
-  const cubeUp = tween(1250, t => sinkCube(820 * (1 - t)), easeBack);
+  const cubeUp = tween(1250, t => (sinkCube(820 * (1 - t)), cityShadow(0, Math.min(1, t * t))), easeBack);
   await wait(550);
-  await tween(1150, t => placeTower(1000 * (1 - t)), easeBack);
+  await tween(1150, t => (placeTower(1000 * (1 - t)), cityShadow(1, Math.min(1, t * t))), easeBack);
   await cubeUp;
   // 3) the pick-and-place column (high above the view) lowers the chip onto its pads; a light pool gathers underneath
   const col = div("mk-g", board, { left: 280, top: 280 });

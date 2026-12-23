@@ -38,13 +38,11 @@ const towerRig = rig(),
   backRig = rig(),
   wordsRig = rig(),
   frontRig = rig();
-/* light and camera, in the frame of what they light; what goes down into the mist */
-const lights = (deep = [0, 0, 0, 0]) => ({
+/* light and camera, in the frame of what they light */
+const lights = () => ({
   uLight: { value: new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2) },
   uCam: { value: new THREE.Vector3(-0.57735, -0.57735, 0.57735) },
-  uDeep: { value: new THREE.Vector4(...deep) },
 });
-// the tower and the cube go down into the mist: from how deep, to how deep (shaders.js, sunk)
 const towerLight = lights([AT.tower[1], DEPTH.tower, -130, 110]);
 export const cubeLight = lights([AT.cube[1], DEPTH.cube, 40, 240]);
 /* the tower and what goes with it, `dy` lower (the intro raises it) */

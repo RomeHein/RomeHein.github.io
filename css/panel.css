@@ -558,6 +558,10 @@ button.app-link {
     max-height: none;
     margin: 0 14px 26px;
   }
+  /* (over the end of the scene: js/city.js, UNDER) */
+  body:not(.no-webgl) .panel {
+    margin-top: -90px;
+  }
   .m-socials {
     display: flex;
   }

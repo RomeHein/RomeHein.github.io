@@ -62,15 +62,15 @@ export function createView(parent) {
   return true;
 }
 /* the page's background: one triangle over the whole view */
-export function background(what = "pageBg()") {
+export function background() {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const m = new THREE.Mesh(
     g,
     new THREE.ShaderMaterial({
-      uniforms: { ...SHARED, uDeep: { value: new THREE.Vector4() } },
+      uniforms: { ...SHARED },
       vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: `${PAGE} void main() { gl_FragColor = vec4(${what}, 1.0); }`,
+      fragmentShader: `${PAGE} void main() { gl_FragColor = vec4(pageBg(), 1.0); }`,
       depthTest: false,
       depthWrite: false,
     }),

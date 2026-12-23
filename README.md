@@ -53,10 +53,10 @@ the face is out of sight again (`js/orientation.js`). So nothing appears or disa
 
 ### The city
 
-What the cube stands in (`js/city.js`) is a circuit board as large as the view: chips for buildings, windows, copper with
-light running along it. It is one square tile, repeated, drawn first and apart, on a sheet the other shaders can read:
-the bottom of the cube and of the tower goes into the mist, and further down lets the city show (`sunk()`, `shaders.js`;
-how deep: `scene.js`, `uDeep`). `cityTint()` gives its light the colour of the open face, `cityPower()` switches it on
+The cube, the tower and the columns stand on a circuit board as large as the view (`js/city.js`): chips for buildings,
+windows, copper with light running along it. It is one square tile, repeated, and drawn first. `STANDS` holds the feet of
+what stands on it: the board draws their pads and shadows and leaves the place clear, so what moves there or changes size
+has to be moved there too. `cityTint()` gives the city's light the colour of the open face, `cityPower()` switches it on
 from the cube outwards.
 
 ### The safe

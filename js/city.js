@@ -1,25 +1,27 @@
 /* =====================================================================
    CITY — what the cube stands in: far below, a circuit board as large as
    the view, its chips standing like buildings, light running along its
-   copper. It is drawn first, in one go, with a depth of its own; the
-   cube, the tower and the columns go down into the mist over it
-   (shaders.js, sunk). Its light has the colour of the open face.
+   copper. It is drawn first, in one go, with a depth of its own. The
+   cube, the tower and the columns stand on it, soldered like chips.
+   Its light has the colour of the open face.
    The board is one square tile, repeated: its copper goes on across the
    edges.
    ===================================================================== */
 import * as THREE from "three";
 import { eio, reduce, tween, view } from "./core.js";
-import { AT, VIEW } from "./scene.js";
+import { AT, VIEW, towerStage } from "./scene.js";
+import { BGC } from "./background.js";
 import { background, rig } from "./engine/view.js";
 import { PAGE, SHARED, OVER } from "./engine/shaders.js";
 import { build, steps } from "./engine/mat.js";
 
-const FLOOR = 300, // how far under the cube's middle
+const FLOOR = 280, // the cube stands on it: how far under the cube's middle
   N = 64, // the tile: cells…
   G = 16, // …and px per cell
   T = N * G,
   PULSES = 46,
   TAIL = 12; // pieces of a pulse
+export const UNDER = 90; // small screens: px of the view that are under the panel (panel.css)
 const DIRS = [
   [1, 0],
   [1, 1],
@@ -32,6 +34,16 @@ const DIRS = [
 ];
 /* where a place on the ground shows, in the 1440×900 world */
 const onScreen = (x, z) => [AT.cube[0] + (x + z) * 0.7071, AT.cube[1] + FLOOR * 0.8165 + (z - x) * 0.4082];
+/* …and what stands at a place of the screen: the other way round */
+const onGround = (sx, sy) => {
+  const sum = (sx - AT.cube[0]) / 0.7071,
+    gap = (sy - AT.cube[1] - FLOOR * 0.8165) / 0.4082;
+  return [(sum - gap) / 2, (sum + gap) / 2];
+};
+/* what stands on the board: the middle of its foot, half its side, how much of its shadow is there (the intro). First
+   the cube, then the tower, then the columns in their order */
+const STANDS = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)),
+  MARGIN = 30; // px kept clear around each
 const CITY = { routes: [], chips: [], tiles: [], pulses: [], mesh: null };
 
 /* ---------------- the plan: chips on the grid, copper around them ---------------- */
@@ -138,35 +150,6 @@ function paint() {
       g.fill();
     });
   }
-  for (const { kind, x, z, w, d } of CITY.chips) {
-    const X = x * G,
-      Z = z * G,
-      W = w * G,
-      D = d * G;
-    around(X - 12, Z - 12, X + W + 12, Z + D + 12, () => {
-      // a darker ground around it (its shadow falls to the right), and its pins
-      g.save();
-      g.globalCompositeOperation = "multiply";
-      g.fillStyle = "rgba(0,0,0,.55)";
-      g.fillRect(X - 1, Z - 1, W + 9, D + 5);
-      g.restore();
-      if (kind === 1) {
-        g.strokeStyle = "#006000";
-        g.lineWidth = 1.2;
-        g.strokeRect(X - 5, Z - 5, W + 10, D + 10);
-        return;
-      }
-      g.fillStyle = "#30ff00";
-      for (let i = 5; i < W - 3; i += 8) {
-        g.fillRect(X + i, Z - 5, 3, 8);
-        g.fillRect(X + i, Z + D - 3, 3, 8);
-      }
-      for (let i = 5; i < D - 3; i += 8) {
-        g.fillRect(X - 5, Z + i, 8, 3);
-        g.fillRect(X + W - 3, Z + i, 8, 3);
-      }
-    });
-  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.flipY = false;
@@ -179,17 +162,31 @@ function paint() {
 /* how the city is lit, and how it goes away in the distance; p: a place in the cube's upright frame */
 const AIR = /* glsl */ `
 ${PAGE}
+uniform vec4 uStands[6];
 varying vec3 vP;
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float rect(vec2 p, vec2 half_) { vec2 q = abs(p) - half_; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
+// the light left by what stands there: dark at its foot, and its shadow away from the light, to the right
+float shade() {
+  float left = 1.0, up = ${FLOOR}.0 - vP.y;
+  for (int i = 0; i < 6; i++) {
+    vec4 s = uStands[i];
+    if (s.z < 0.0) continue;
+    vec2 p = vP.xz - s.xy;
+    float reach = max(260.0 - up, 40.0), foot = exp(-max(rect(p, vec2(s.z)), 0.0) / 20.0) * exp(-up / 30.0),
+      thrown = (1.0 - smoothstep(-8.0, 12.0, rect(p - vec2(0.5 * reach, 0.0), vec2(s.z + 0.5 * reach, s.z)))) * (1.0 - smoothstep(0.0, reach, p.x - s.z));
+    left *= 1.0 - s.w * max(0.72 * foot, 0.6 * thrown);
+  }
+  return left;
+}
 float around() { return length(vP.xz); }
 float power() { return smoothstep(0.0, 260.0, uPower * 2400.0 - around()); }
 float pool() { float d = around() / 760.0; return exp(-d * d); }
 vec3 air(vec3 c) {
   vec2 w = worldPx();
-  float up = clamp((${FLOOR}.0 - vP.y) / 90.0, 0.0, 1.0), bank = drift(w);
-  c = mix(c, mist(w), clamp((0.5 - 0.42 * up) * (1.9 * bank - 0.25), 0.0, 0.85)); // mist lies on the ground
   return mix(c, pageBg(), smoothstep(620.0, -60.0, w.y) * 0.62);
 }`;
-const uniforms = u => ({ ...SHARED, uDeep: { value: new THREE.Vector4() }, ...u });
+const uniforms = u => ({ ...SHARED, uStands: { value: STANDS }, ...u });
 function ground(map) {
   const g = new THREE.PlaneGeometry(1, 1),
     m = new THREE.ShaderMaterial({
@@ -205,24 +202,38 @@ function ground(map) {
         uniform sampler2D uMap;
         void main() {
           vec3 t = texture2D(uMap, vP.xz / ${T}.0).rgb;
-          float on = power(), p = pool() * on;
+          float on = power(), p = pool() * on, pad = 0.0, ink = 0.0;
+          // around each foot: bare board, a row of pads, an outline in white ink
+          for (int i = 0; i < 6; i++) {
+            vec4 s = uStands[i];
+            if (s.z < 0.0) continue;
+            vec2 q = vP.xz - s.xy, a = abs(q);
+            float d = rect(q, vec2(s.z)), along = a.x > a.y ? q.y : q.x, w = max(fwidth(along), 0.01);
+            if (d > ${MARGIN + 2}.0) continue;
+            t = mix(t, vec3(0.3, 0.0, 0.0), 1.0 - smoothstep(${MARGIN}.0 - 1.0, ${MARGIN}.0, d));
+            pad = max(pad, (1.0 - smoothstep(5.0 - w, 5.0 + w, abs(mod(along, 22.0) - 11.0))) * (1.0 - smoothstep(15.0 - w, 15.0 + w, d)) * smoothstep(-14.0 - w, -14.0 + w, d) * step(abs(along), s.z - 8.0));
+            pad = max(pad, 0.3 * (1.0 - smoothstep(-0.3 * s.z - w, -0.3 * s.z + w, d))); // (under it, seen while the cube turns)
+            ink = max(ink, 1.0 - smoothstep(0.8, 0.8 + w, abs(d - 22.0)));
+          }
           vec3 c = vec3(0.06, 0.065, 0.3) * (0.45 + 2.2 * t.r) * (0.75 + 0.9 * p);
           c = mix(c, vec3(0.2, 0.21, 0.58) * (0.7 + 0.5 * p) + uGlow * 0.42 * p, t.g * (0.6 + 0.4 * on));
           c += (uGlow * 0.8 + 0.15) * t.b * on * (0.6 + 1.2 * p);
-          gl_FragColor = vec4(air(c), 1.0);
+          c = mix(c, vec3(0.36, 0.33, 0.72) + uGlow * 0.3 * p, pad * 0.9);
+          c = mix(c, vec3(0.6, 0.62, 0.95), ink * 0.35);
+          gl_FragColor = vec4(air(c * shade()), 1.0);
         }`,
       side: THREE.DoubleSide,
     });
   return new THREE.Mesh(g, m);
 }
-/* small screens: the view ends above the panel, and its last pixels fade into the page */
+/* small screens: the view ends under the panel; on both sides of it, its last pixels fade into the page */
 function foot() {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
       uniforms: uniforms(),
-      vertexShader: "void main() { gl_Position = vec4(position.x, position.y < 0.0 ? -1.0 : -0.6, 0.0, 1.0); }",
-      fragmentShader: `${PAGE} void main() { float a = smoothstep(uView.y * 0.2, 0.0, gl_FragCoord.y / uView.x); gl_FragColor = vec4(pageBg() * a, a); }`,
+      vertexShader: "void main() { gl_Position = vec4(position.x, position.y < 0.0 ? -1.0 : -0.4, 0.0, 1.0); }",
+      fragmentShader: `${PAGE} void main() { float a = smoothstep(${UNDER}.0, 20.0, gl_FragCoord.y / uView.x); gl_FragColor = vec4(pageBg() * a, a); }`,
       depthTest: false,
       depthWrite: false,
       ...OVER,
@@ -230,7 +241,10 @@ function foot() {
   );
   m.frustumCulled = false;
   m.renderOrder = 400;
-  view.before.push(() => (m.visible = innerWidth <= 1100));
+  view.before.push(() => {
+    m.visible = innerWidth <= 1100;
+    STANDS[1].z = towerStage.visible ? 168 : -1; // (they do without the tower)
+  });
   return m;
 }
 function buildings() {
@@ -243,7 +257,11 @@ function buildings() {
   g.setAttribute("normal", b.attributes.normal);
   for (const [tx, tz] of CITY.tiles)
     for (const c of CITY.chips) {
-      where.push(tx * T + (c.x + c.w / 2) * G, tz * T + (c.z + c.d / 2) * G, c.kind, c.seed);
+      const x = tx * T + (c.x + c.w / 2) * G,
+        z = tz * T + (c.z + c.d / 2) * G;
+      // (nothing in the way of what stands there)
+      if (STANDS.some(s => Math.abs(x - s.x) < s.z + MARGIN + (c.w * G) / 2 && Math.abs(z - s.y) < s.z + MARGIN + (c.d * G) / 2)) continue;
+      where.push(x, z, c.kind, c.seed);
       size.push(c.w * G - 6, c.h, c.d * G - 6);
     }
   g.setAttribute("iAt", new THREE.InstancedBufferAttribute(new Float32Array(where), 4));
@@ -297,9 +315,56 @@ function buildings() {
           }
           c += uGlow * p * 0.3 * down; // the board's light from below
         }
-        gl_FragColor = vec4(air(c), 1.0);
+        gl_FragColor = vec4(air(c * shade()), 1.0);
       }`,
     side: THREE.DoubleSide,
+  });
+  return [soldered(g), new THREE.Mesh(g, m)];
+}
+/* under each building: its pins (a tower: a line around it), and the dark at its foot */
+function soldered(chips) {
+  const g = new THREE.InstancedBufferGeometry(),
+    q = new THREE.PlaneGeometry(1, 1);
+  g.index = q.index;
+  g.setAttribute("position", q.attributes.position);
+  for (const k of ["iAt", "iSize"]) g.setAttribute(k, chips.attributes[k]);
+  g.instanceCount = chips.instanceCount;
+  const m = new THREE.ShaderMaterial({
+    uniforms: uniforms(),
+    vertexShader: /* glsl */ `
+      attribute vec4 iAt;
+      attribute vec3 iSize;
+      varying vec3 vP;
+      varying vec2 vF;
+      flat varying vec3 vS;
+      flat varying float vKind;
+      void main() {
+        vF = position.xy * (iSize.xz + 28.0);
+        vP = vec3(iAt.x + vF.x, ${FLOOR}.0 - 0.3, iAt.y + vF.y);
+        vS = iSize;
+        vKind = iAt.z;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${AIR}
+      varying vec2 vF;
+      flat varying vec3 vS;
+      flat varying float vKind;
+      void main() {
+        vec2 a = abs(vF), half_ = 0.5 * vS.xz;
+        float d = rect(vF, half_), p = pool() * power(), w = max(fwidth(vF.x) + fwidth(vF.y), 0.02) * 0.6,
+          // (its shadow falls to the right)
+          dark = 0.6 * (1.0 - smoothstep(0.0, 9.0, rect(vF - vec2(3.0, 0.0), half_ + vec2(2.0, 0.0)))), along = a.x - half_.x > a.y - half_.y ? vF.y : vF.x, edge = a.x - half_.x > a.y - half_.y ? half_.y : half_.x, k;
+        if (vKind > 0.5 && vKind < 1.5) k = 0.45 * (1.0 - smoothstep(0.7, 0.7 + w, abs(d - 8.0)));
+        else k = (1.0 - smoothstep(1.6 - w, 1.6 + w, abs(mod(along + 4.0, 8.0) - 4.0))) * (1.0 - smoothstep(8.0 - w, 8.0 + w, d)) * step(abs(along), edge - 2.0);
+        vec3 c = (vec3(0.2, 0.21, 0.58) * (1.0 + 0.5 * p) + uGlow * 0.3 * p) * k;
+        float o = max(dark, k);
+        if (o < 0.004) discard;
+        gl_FragColor = vec4(air(c / max(o, 0.01) * shade()) * o, o);
+      }`,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    ...OVER,
   });
   return new THREE.Mesh(g, m);
 }
@@ -401,6 +466,9 @@ export function buildCity() {
       const [sx, sy] = onScreen((x + 0.5) * T, (z + 0.5) * T);
       if (sx > -1150 && sx < 2600 && sy > -430 && sy < 1330) CITY.tiles.push([x, z]);
     }
+  STANDS[0].set(0, 0, 280, 1);
+  STANDS[1].set(...onGround(AT.tower[0], AT.tower[1] + 135 * 0.8165), 168, 1); // (its walls: base.css)
+  BGC.cubes.forEach(({ c }, i) => STANDS[2 + i].set(...onGround(c.cx, c.cy + c.H * 0.8165), c.S / 2, 1));
   plan();
   const scene = new THREE.Scene(),
     root = new THREE.Group(),
@@ -409,19 +477,13 @@ export function buildCity() {
   root.matrix.makeScale(1, -1, 1);
   const upright = rig(root);
   upright.set12(build(steps(`translate3d(${AT.cube[0]}px, ${AT.cube[1]}px, 0px) ${VIEW}`)));
-  [ground(paint()), buildings(), sparks()].forEach((m, i) => {
+  [ground(paint()), ...buildings(), sparks()].forEach((m, i) => {
     m.frustumCulled = false;
     m.renderOrder = i;
     upright.add(m);
   });
   scene.add(background(), root);
   view.scene.add(foot());
-  // it is drawn apart, then laid under the scene: what sinks in the mist lets it show
-  const sheet = new THREE.WebGLRenderTarget(1, 1, { samples: 4 }),
-    card = new THREE.Scene(),
-    size = new THREE.Vector2(),
-    lay = background("texelFetch(uCity, ivec2(gl_FragCoord.xy), 0).rgb");
-  card.add(lay);
   for (let i = 0; i < PULSES; i++) launch((CITY.pulses[i] = {}), Math.random() * 500);
   if (reduce) CITY.mesh.visible = false;
   let last = 0;
@@ -435,15 +497,8 @@ export function buildCity() {
     const { left, right, top, bottom } = view.camera;
     Object.assign(camera, { left, right, top, bottom });
     camera.updateProjectionMatrix();
-    r.getDrawingBufferSize(size);
-    if (sheet.width !== size.x || sheet.height !== size.y) sheet.setSize(size.x, size.y);
-    SHARED.uCity.value = null; // (not read while it is drawn)
-    r.setRenderTarget(sheet);
-    r.clear();
     r.render(scene, camera);
-    r.setRenderTarget(null);
-    SHARED.uCity.value = sheet.texture;
-    r.render(card, camera);
+    r.clearDepth();
   };
 }
 /* the city's light takes the colour of what is open (#rrggbb) */
@@ -461,6 +516,11 @@ export function cityTint(color) {
     },
     eio,
   );
+}
+/* the shadow of what lands there (its place in STANDS), 0…1 */
+export function cityShadow(i, k) {
+  STANDS[i].w = k;
+  view.dirty = true;
 }
 /* how far its light has spread, 0…1 */
 export function cityPower(k) {

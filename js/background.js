@@ -9,25 +9,24 @@ import { bgBack, bgFront } from "./scene.js";
 import { ROLL } from "./orientation.js";
 
 export const BGC = { cubes: [], traces: [] };
-/* seat: whose rabbit, and where on the column's top */
+/* H: how tall it is, so that it stands on the board under the cube (city.js), clear of its neighbours;
+   seat: whose rabbit, and where on the column's top */
 const BG_LAYOUT = [
-  { layer: "back", cx: 470, cy: 70, S: 190, seat: { id: "mobile", u: 63, v: 127, back: [58, 84, 70] } },
-  { layer: "back", cx: 930, cy: 118, S: 170, seat: { id: "maker", u: 80, v: 90, back: [66, 50, 72] } },
-  { layer: "back", cx: 1330, cy: 700, S: 260, seat: { id: "web", u: 208, v: 139, back: [112, 78, 96] } },
-  { layer: "front", cx: 30, cy: 862, S: 300, seat: { id: "ai", u: 224, v: 126, back: [100, 72, 88] } },
+  { layer: "back", cx: 470, cy: 70, S: 190, H: 640, seat: { id: "mobile", u: 63, v: 127, back: [58, 84, 70] } },
+  { layer: "back", cx: 930, cy: 118, S: 170, H: 590, seat: { id: "maker", u: 80, v: 90, back: [66, 50, 72] } },
+  { layer: "back", cx: 1330, cy: 700, S: 260, H: 312, seat: { id: "web", u: 208, v: 139, back: [112, 78, 96] } },
+  { layer: "front", cx: 30, cy: 862, S: 300, H: 300, seat: { id: "ai", u: 224, v: 126, back: [100, 72, 88] } },
 ];
 /* the seats: { at: where it is in the world, g: its column, feeds: the light in its traces } */
 export const SEATS = {};
 export const SEAT = { r: 31, pads: [-11, 0, 11], out: 41 }; // the foot's radius; its pads, on three sides, and how far out they go
-// (their sides go down into the city's mist: city.js)
-const GRADIENTS = `<defs><linearGradient id="bgcLit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2383"/><stop offset=".15" stop-color="#301c75"/><stop offset=".42" stop-color="#1f1258" stop-opacity="0"/></linearGradient>
-    <linearGradient id="bgcDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1050"/><stop offset=".15" stop-color="#0b0d46"/><stop offset=".42" stop-color="#080a36" stop-opacity="0"/></linearGradient></defs>`;
+const GRADIENTS = `<defs><linearGradient id="bgcLit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2383"/><stop offset=".6" stop-color="#2a1868"/><stop offset="1" stop-color="#1c1050"/></linearGradient>
+    <linearGradient id="bgcDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1050"/><stop offset="1" stop-color="#080a3a"/></linearGradient></defs>`;
 export function buildBgCubes() {
   let seed = 3;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   BG_LAYOUT.forEach(c => {
-    const { cx, cy, S } = c,
-      H = S * 4,
+    const { cx, cy, S, H } = c,
       k = 0.7071,
       q = 0.4082,
       r = 0.8165;
@@ -118,7 +117,7 @@ export function buildBgCubes() {
     const x0 = cx - S * k - 4,
       y0 = cy - S * q - 4,
       w = 2 * S * k + 8,
-      hh = Math.min(2 * S * q + H * r + 8, 960 - y0);
+      hh = 2 * S * q + H * r + 8;
     const g = div("bgc", c.layer === "front" ? bgFront : bgBack, { left: x0, top: y0, width: w, height: hh });
     [
       [hh, GRADIENTS + h, ""],
