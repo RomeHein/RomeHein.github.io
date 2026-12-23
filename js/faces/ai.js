@@ -153,7 +153,6 @@ function aiTick(now) {
     risen: Math.max(0, Math.min(1, (z - 10) / (AIST.zOut - 10))),
     turn: AIST.turn,
     tint: AIST.tint,
-    open: AIST.open,
     glow: AIST.hot === "AGENTS" ? 2.2 : 1, // its project is open
     now,
     dt,

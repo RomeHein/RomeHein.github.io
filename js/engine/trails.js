@@ -70,6 +70,7 @@ const material = (u, tex) =>
       attribute float aId;
       uniform sampler2D uState;
       uniform vec4 uStand;
+      uniform vec3 uDim;
       varying vec2 vAt;
       flat varying vec4 vColor, vDash, vGlow, vHalo;
       void main() {
@@ -78,6 +79,8 @@ const material = (u, tex) =>
         vDash = texelFetch(uState, ivec2(1, i), 0); // on, period, offset, half the width
         vGlow = texelFetch(uState, ivec2(2, i), 0); // glows, length, rank
         vHalo = texelFetch(uState, ivec2(3, i), 0); // the glow's colour, opacity
+        vColor.rgb *= uDim;
+        vHalo.rgb *= uDim;
         vAt = aAlong;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position.z -= (vGlow.w + 1.5) * ${BIAS} * gl_Position.w;

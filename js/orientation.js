@@ -38,7 +38,13 @@ for (const k in faces) {
   Object.assign(faces[k], { sight: s, out, until: 0, gone: null });
   faces[k].stage.u.uStand.value.set(...FACE_N[k], out);
 }
-const SAFE = { dark: [0.33, 0.35, 0.54], lit: [0.52, 0.42, 0.68] };
+/* the light an upright face gets, away from the lamp and towards it: only the one on top is in full light. The safe,
+   all bright metal, gets a little less */
+const DARK = [0.29, 0.3, 0.45],
+  LIT = [0.5, 0.42, 0.66],
+  PAINT = [0.54, 0.6, 0.78]; // what is painted on it
+/* how much a face is on top, 0…1 */
+export const onTop = k => faces[k].up;
 export let Q = HOME;
 let turning = null,
   lift = 0; // how low the cube still is (the intro raises it)
@@ -53,19 +59,21 @@ export function applyQ(q = Q) {
   );
   cubeLight.uCam.value.set(...mtv(M, ry(rx([0, 0, 1], -ISO), -YAW)));
   cubeLight.uLight.value.set(...mtv(M, ry([1, 0, 0], -YAW)));
+  const sky = mtv(M, [0, -1, 0]);
   for (const k in faces) {
     const n = ry(mv(M, FACE_N[k]), YAW),
       up = Math.max(0, -n[1]),
       lit = Math.min(1, Math.max(0, -1.25 * n[0])) * (1 - up),
       f = faces[k],
-      lum = Math.min(1, 0.42 + 0.58 * up + 0.38 * lit);
+      { u } = f.stage;
     f.sight = sight(M, k);
     f.stage.away = f.sight <= 0;
     f.d.style.opacity = +((1 - up) * (1 - lit)).toFixed(3);
     f.l.style.opacity = +lit.toFixed(3);
-    // (the safe is all bright metal: turned aside, it takes less light, in the colours of the cube's sides)
-    if (k === "bottom") f.stage.u.uLum.value.set(...SAFE.dark.map((v, i) => v + (SAFE.lit[i] - v) * lit + (1 - v) * up));
-    else f.stage.u.uLum.value.setScalar(lum < 0.985 ? lum : 1);
+    f.up = up;
+    u.uLum.value.set(...DARK.map((v, i) => (v + (LIT[i] - v) * lit) * (k === "bottom" ? 0.88 : 1) * (1 - up) + up));
+    u.uDim.value.set(...PAINT.map(v => v + (1 - v) * up));
+    u.uUp.value.set(...sky).multiplyScalar(1 - up);
   }
   view.dirty = true;
 }

@@ -50,11 +50,15 @@ export const OVER = {
   blendSrcAlpha: THREE.OneFactor,
   blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 };
+const SKY = "const vec3 SKY = vec3(0.74, 0.76, 0.92); // the light on what looks up";
 const PLACE = /* glsl */ `
 attribute vec4 iR0, iR1, iR2;
 uniform vec3 uLight, uCam;
 uniform vec4 uStand; // which way the face of the cube looks, how far what stands on it has come up (0…1)
 uniform vec3 uLum; // the light the face gets
+uniform vec3 uUp; // straight up, as the face sees it: 1 long when the face is upright, 0 when it lies on top
+uniform vec3 uDim; // what is painted on the face (traces, labels, the wall itself): 1 on top, less when it is upright
+${SKY}
 vec3 place(vec3 p) { vec4 v = vec4(p, 1.0); return vec3(dot(iR0, v), dot(iR1, v), dot(iR2, v)); }
 vec3 stand(vec3 p) { return p - uStand.xyz * max(dot(p, uStand.xyz) - 280.0, 0.0) * (1.0 - uStand.w); }
 vec3 turn(vec3 v) { return vec3(dot(iR0.xyz, v), dot(iR1.xyz, v), dot(iR2.xyz, v)); }
@@ -85,7 +89,10 @@ export const boxMaterial = u =>
         vec3 n = normalize(turn(normal));
         // a side takes its lit colour as it turns to the light, the top keeps its own; the face dims them all
         vec4 c = abs(normal.z) > 0.5 ? iTop : mix(iSide, iLit, clamp(-1.3 * dot(uLight, n), 0.0, 1.0));
-        vColor = vec4(c.rgb * uLum * iMisc.y, 1.0) * iMisc.x;
+        // on an upright face, the side that looks up is the one in the light: without it, what sticks out looks sunk in
+        float sky = abs(normal.z) > 0.5 ? 0.0 : clamp(dot(uUp, n), 0.0, 1.0);
+        c.rgb = mix(c.rgb, max(iTop.rgb, iLit.rgb), sky);
+        vColor = vec4(c.rgb * mix(uLum, SKY, sky) * iMisc.y, 1.0) * iMisc.x;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(place(position)), 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -108,7 +115,7 @@ export const cylMaterial = (u, pages) =>
       ${PLACE}
       attribute vec4 iTop, iUvA, iMisc; // opacity, brightness, page, squeeze of the top (a cone)
       varying vec2 vUv;
-      varying float vAway;
+      varying float vAway, vSky;
       flat varying vec4 vTop, vRect;
       flat varying float vBody, vPage, vAlpha;
       flat varying vec3 vLum;
@@ -139,21 +146,28 @@ export const cylMaterial = (u, pages) =>
         p.xy = 0.5 + (p.xy - 0.5) * mix(1.0, flat_ ? iMisc.w - 2.0 : iMisc.w, p.z);
         // …and along its axis as a card standing in the middle of it would be: what is near its top goes under the lid
         vec2 up = (mat3(modelViewMatrix) * turn(vec3(0.0, 0.0, 1.0))).xy, off = (mat3(modelViewMatrix) * turn(vec3(p.xy - 0.5, 0.0))).xy;
+        // on an upright face, it is lit from above instead: its bright band goes to the side that looks up
+        vSky = 0.0;
+        if (vBody > 0.5 && !flat_) {
+          vSky = dot(uUp, normalize(turn(vec3(normal.xy, 0.0))));
+          across = mix(across, 0.4 + 0.38 * vSky / max(length(uUp), 0.01), min(1.0, length(uUp)));
+        }
         vUv = mix(iUvA.xy, iUvA.zw, vec2(across, 1.0 - p.z - dot(off, up) / max(dot(up, up), 1e-4)));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(stand(place(p)), 1.0);
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}
       ${PAGES}
+      ${SKY}
       varying vec2 vUv;
-      varying float vAway;
+      varying float vAway, vSky;
       flat varying vec4 vTop, vRect;
       flat varying float vBody, vPage, vAlpha;
       flat varying vec3 vLum;
       void main() {
         if (vAway > 0.0) discard; // the far half of the body: glass would show it through the near one
         vec4 c = vBody > 0.5 && vPage > -0.5 ? atlas(vPage, clamp(vUv, vRect.xy, vRect.zw)) : vec4(vTop.rgb * vTop.a, vTop.a);
-        c.rgb *= vLum;
+        c.rgb *= mix(vLum, SKY, 0.8 * clamp(vSky, 0.0, 1.0));
         c *= vAlpha * above();
         if (c.a < 0.004) discard;
         gl_FragColor = c;
@@ -174,6 +188,7 @@ export const flatMaterial = (u, pages, soft) =>
       attribute vec4 iMisc; // opacity, mix of the two paints, rank, flags
       attribute vec4 iMore; // page of each paint, how it turns to the viewer, brightness
       varying vec2 vUv, vUvB;
+      varying vec3 vRim; // from its middle; how much that is upwards
       flat varying vec4 vRect, vRectB, vColor, vLit;
       flat varying vec4 vMisc; // opacity, mix, page, page of the second
       flat varying float vGlow;
@@ -209,13 +224,18 @@ export const flatMaterial = (u, pages, soft) =>
         vColor = iColor;
         vLit = vec4(iLit.rgb, iLit.a * clamp(-1.3 * dot(uLight, normalize(Z)), 0.0, 1.0));
         vMisc = vec4(iMisc.xy, iMore.xy);
-        vLum = (dims > 0.5 ? uLum : vec3(1.0)) * iMore.w;
+        // the side of a box that looks up; the edge of a round thing, where it does (the fragments')
+        float sky = vLit.a >= 0.0 && iLit.a > 0.0 ? clamp(dot(uUp, normalize(Z)), 0.0, 1.0) : 0.0;
+        vLit = mix(vLit, vec4(iLit.rgb, 1.0), sky);
+        vLum = (dims > 0.5 ? mix(uLum, SKY, sky) : uDim) * iMore.w;
+        vRim = mod(floor(flags / 8.0), 2.0) > 0.5 ? vec3(l - c, dot(uUp, turn(vec3(l - c, 0.0)))) : vec3(1.0, 0.0, 0.0);
       }`,
     fragmentShader: /* glsl */ `
       ${PAGE}
       ${PAGES}
       uniform float uSoft;
       varying vec2 vUv, vUvB;
+      varying vec3 vRim;
       flat varying vec4 vRect, vRectB, vColor, vLit, vMisc;
       flat varying float vGlow;
       flat varying vec3 vLum;
@@ -223,7 +243,8 @@ export const flatMaterial = (u, pages, soft) =>
         vec4 c = vMisc.z < -0.5 ? vec4(vColor.rgb * vColor.a, vColor.a) : atlas(vMisc.z, clamp(vUv, vRect.xy, vRect.zw));
         if (vMisc.y > 0.0) c = mix(c, vMisc.w < -0.5 ? vec4(0.0) : atlas(vMisc.w, clamp(vUvB, vRectB.xy, vRectB.zw)), vMisc.y);
         c.rgb = mix(c.rgb, vLit.rgb * c.a, vLit.a);
-        c.rgb *= vLum;
+        float rim = max(0.0, vRim.z / max(length(vRim.xy), 0.01));
+        c.rgb = mix(c.rgb * vLum, vec3(0.5, 0.52, 0.76) * c.a, 0.85 * rim * rim);
         c *= vMisc.x * above();
         if (uSoft < 0.5) {
           if (c.a < 0.996 || vGlow > 0.5) discard;

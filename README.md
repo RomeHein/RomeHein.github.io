@@ -90,8 +90,9 @@ before then, add `?safe` to the address: it counts the four games as won, one af
 
 | | |
 | --- | --- |
-| `--dims: 1` | takes the light of the face it is on (`uLum`; the safe has its own, darker on the sides: `SAFE`, `js/orientation.js`) |
+| `--dims: 1` | takes the light of the face it is on (`uLum`; `js/orientation.js`) |
 | `--adds: 1` | its light adds up with what is behind |
+| `--rim: 1` | the edge of something round: lit where it looks up, on an upright face |
 | `--faces: 1`, `2` or `3` | turns to the viewer: around its x axis, around the axis out of its plane, or fully |
 | `--pass: n` | drawn after the parts with a lower number |
 | `--flat: 1` | on a cylinder: glass, drawn as its outline |

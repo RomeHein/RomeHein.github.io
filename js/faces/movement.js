@@ -99,7 +99,7 @@ const turnTo = (p, a) => (p.spin.style.transform = `rotateZ(${((p.k * a + p.o) %
 
 /* a drawing on a sheet, around the middle of `g` */
 function sheet(g, c, z, cls, inside) {
-  const s = div("mv-sheet " + cls, g, { left: -c, top: -c, width: 2 * c, height: 2 * c, transform: `translateZ(${z}px)` }, "svg");
+  const s = div(`mv-sheet ${cls}${inside.includes("mv-edge") ? " rim" : ""}`, g, { left: -c, top: -c, width: 2 * c, height: 2 * c, transform: `translateZ(${z}px)` }, "svg");
   s.setAttribute("viewBox", `0 0 ${2 * c} ${2 * c}`);
   s.innerHTML = inside;
 }

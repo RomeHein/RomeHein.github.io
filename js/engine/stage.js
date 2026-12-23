@@ -151,7 +151,7 @@ export class Stage {
     this.away = false; // drawn, but turned away from the viewer (orientation.js)
     this.relist = true;
     this.waiting = [];
-    this.u = { ...light, uLum: { value: new THREE.Vector3(1, 1, 1) }, uStand: { value: new THREE.Vector4(0, 0, 0, 1) } };
+    this.u = { ...light, uLum: { value: new THREE.Vector3(1, 1, 1) }, uDim: { value: new THREE.Vector3(1, 1, 1) }, uUp: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4(0, 0, 0, 1) } };
     this.build();
     root.ownStage = this;
     root.join(this);
@@ -474,7 +474,7 @@ export class Stage {
     f[o + 13] = k;
     f[o + 14] = p.rank || 0;
     const v = p.vars;
-    f[o + 15] = (p.cs.backfaceVisibility === "hidden" ? 1 : 0) + (v["--dims"] === "1" ? 2 : 0) + (v["--adds"] === "1" ? 4 : 0);
+    f[o + 15] = (p.cs.backfaceVisibility === "hidden" ? 1 : 0) + (v["--dims"] === "1" ? 2 : 0) + (v["--adds"] === "1" ? 4 : 0) + (v["--rim"] === "1" ? 8 : 0);
     f[o + 16] = pa;
     f[o + 17] = pb;
     f[o + 18] = +(v["--faces"] || 0);

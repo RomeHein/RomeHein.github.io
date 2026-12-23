@@ -294,6 +294,9 @@
   --me: #171a4c;
   --ml: #6a72c4;
 }
+.mv-sheet.rim {
+  --rim: 1; /* a slice of its edge: lit where it looks up */
+}
 .mv-edge {
   fill: var(--me);
 }

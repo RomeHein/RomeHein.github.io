@@ -12,6 +12,7 @@ import { OVER, SHARED } from "../engine/shaders.js";
 import { view } from "../engine/view.js";
 import { apply } from "../engine/mat.js";
 import { cubeLight, cubeRig } from "../scene.js";
+import { onTop } from "../orientation.js";
 
 /* ---- 3D brain: anatomical hemispheres (frontal / temporal lobes, Sylvian fissure), folded cortex
    drawn as contour lines of a meander field (marching squares on the surface), cerebellum with its
@@ -306,7 +307,7 @@ export function hideBrain() {
 }
 /* `z`: its height over the face; `risen`: how far it is out, 0…1; `turn`: its angle; `tint`: its colour (0…255);
    `glow`: how strong its halo is */
-export function drawBrain({ z, risen, turn, tint, open, glow, now, dt }) {
+export function drawBrain({ z, risen, turn, tint, glow, now, dt }) {
   const t = now / 1000,
     pulse = 1 + 0.035 * Math.sin(t * 2.9),
     sc = (0.8 + 0.2 * risen) * pulse * 1.18,
@@ -322,13 +323,14 @@ export function drawBrain({ z, risen, turn, tint, open, glow, now, dt }) {
   meshes.forEach(m => (m.visible = true));
   u.uTurn.value.set(c, s, sc, z);
   u.uTint.value.set(tint[0] / 255, tint[1] / 255, tint[2] / 255);
-  u.uShut.value = open ? 1 : 0.7; // under the glass
+  const dim = 0.45 + 0.55 * onTop("front"); // on the side, and under the glass
+  u.uShut.value = dim;
   pen.clear();
   pen.add = true;
   pen.hole(o[0], o[1], [m[0] * R, m[1] * R], [m[3] * R, m[4] * R]);
   const below = h => {
     pen.mask = h < 0;
-    pen.alpha = h < 0 && !open ? 0.7 : 1;
+    pen.alpha = h < 0 ? dim : 1;
   };
   // the cord: three fine fibres, and a few packets going up
   if (risen > 0.02) {
