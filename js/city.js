@@ -43,7 +43,10 @@ const onGround = (sx, sy) => {
 /* what stands on the board: the middle of its foot, half its side, how much of its shadow is there (the intro). First
    the cube, then the tower, then the columns in their order */
 const STANDS = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)),
-  WAVE = { value: 0 },
+  WAVE = { value: 0 }, // how far the wave of the cube's landing is, 0…1 (of REACH)
+  RISE = { value: 1e6 }, // ms since it landed: the buildings come up as the wave passes
+  REACH = 2300, // px
+  SPREAD = 1700, // ms
   MARGIN = 30; // px kept clear around each
 const CITY = { routes: [], chips: [], tiles: [], pulses: [], mesh: null };
 
@@ -184,13 +187,22 @@ float shade() {
 float around() { return length(vP.xz); }
 float power() { return smoothstep(0.0, 260.0, uPower * 2400.0 - around()); }
 // the wave that runs through the board when the cube lands
-float wave() { float d = around() - uWave * 2300.0; return uWave <= 0.0 ? 0.0 : exp(-d * d / (d > 0.0 ? 900.0 : 26000.0)) * (1.0 - uWave); }
+float wave() { float d = around() - uWave * ${REACH}.0; return uWave <= 0.0 ? 0.0 : exp(-d * d / (d > 0.0 ? 900.0 : 26000.0)) * (1.0 - uWave); }
 float pool() { float d = around() / 760.0; return exp(-d * d); }
 vec3 air(vec3 c) {
   vec2 w = worldPx();
   return mix(c, pageBg(), smoothstep(620.0, -60.0, w.y) * 0.62);
 }`;
-const uniforms = u => ({ ...SHARED, uStands: { value: STANDS }, uWave: WAVE, ...u });
+/* how far out of the board a building is: 0 under it, 1 in place, a little more on its way (at: its place, seed: its own
+   0…1). The wave slows down as it goes: cityWave */
+const RISEN = /* glsl */ `
+uniform float uRise;
+float risen(vec2 at, float seed) {
+  float reached = ${SPREAD}.0 * (1.0 - sqrt(max(0.0, 1.0 - length(at) / ${REACH}.0)));
+  float t = clamp((uRise - reached - 90.0 * seed) / 520.0, 0.0, 1.0) - 1.0;
+  return 1.0 + 2.9 * t * t * t + 1.9 * t * t;
+}`;
+const uniforms = u => ({ ...SHARED, uStands: { value: STANDS }, uWave: WAVE, uRise: RISE, ...u });
 function ground(map) {
   const g = new THREE.PlaneGeometry(1, 1),
     m = new THREE.ShaderMaterial({
@@ -284,13 +296,16 @@ function buildings() {
     vertexShader: /* glsl */ `
       attribute vec4 iAt;
       attribute vec3 iSize;
+      ${RISEN}
       varying vec3 vP;
       varying vec2 vF; // on the face, in px
       flat varying vec3 vN, vS;
       flat varying vec2 vK;
       void main() {
         vec3 q = position * iSize;
+        float r = risen(iAt.xy, iAt.w);
         vP = vec3(iAt.x, ${FLOOR}.0 - 0.5 * iSize.y, iAt.y) + q;
+        vP.y += (iSize.y + 2.0) * (1.0 - min(r, 1.0)) - max(r - 1.0, 0.0) * iSize.y * (0.5 - position.y); // (it stretches: no gap under it)
         vN = normal;
         vS = iSize;
         vK = iAt.zw;
@@ -347,10 +362,12 @@ function soldered(chips) {
       attribute vec4 iAt;
       attribute vec3 iSize;
       varying vec3 vP;
+      ${RISEN}
       varying vec2 vF;
       flat varying vec3 vS;
-      flat varying float vKind;
+      flat varying float vKind, vUp;
       void main() {
+        vUp = clamp(risen(iAt.xy, iAt.w), 0.0, 1.0);
         vF = position.xy * (iSize.xz + 28.0);
         vP = vec3(iAt.x + vF.x, ${FLOOR}.0 - 0.3, iAt.y + vF.y);
         vS = iSize;
@@ -361,12 +378,12 @@ function soldered(chips) {
       ${AIR}
       varying vec2 vF;
       flat varying vec3 vS;
-      flat varying float vKind;
+      flat varying float vKind, vUp;
       void main() {
         vec2 a = abs(vF), half_ = 0.5 * vS.xz;
         float d = rect(vF, half_), p = pool() * power(), w = max(fwidth(vF.x) + fwidth(vF.y), 0.02) * 0.6,
           // (its shadow falls to the right)
-          dark = 0.6 * (1.0 - smoothstep(0.0, 9.0, rect(vF - vec2(3.0, 0.0), half_ + vec2(2.0, 0.0)))), along = a.x - half_.x > a.y - half_.y ? vF.y : vF.x, edge = a.x - half_.x > a.y - half_.y ? half_.y : half_.x, k;
+          dark = 0.6 * vUp * (1.0 - smoothstep(0.0, 9.0, rect(vF - vec2(3.0, 0.0), half_ + vec2(2.0, 0.0)))), along = a.x - half_.x > a.y - half_.y ? vF.y : vF.x, edge = a.x - half_.x > a.y - half_.y ? half_.y : half_.x, k;
         if (vKind > 0.5 && vKind < 1.5) k = 0.45 * (1.0 - smoothstep(0.7, 0.7 + w, abs(d - 8.0)));
         else k = (1.0 - smoothstep(1.6 - w, 1.6 + w, abs(mod(along + 4.0, 8.0) - 4.0))) * (1.0 - smoothstep(8.0 - w, 8.0 + w, d)) * step(abs(along), edge - 2.0);
         vec3 c = (vec3(0.2, 0.21, 0.58) * (1.0 + 0.5 * p) + uGlow * 0.3 * p) * k;
@@ -534,9 +551,12 @@ export function cityShadow(i, k) {
   STANDS[i].w = k;
   view.dirty = true;
 }
-/* the wave of the cube's landing: how far it is, 0…1 */
-export function cityWave(k) {
-  WAVE.value = k < 1 ? k : 0;
+/* the wave of the cube's landing, `ms` after it: the buildings come up on its way (0: none is there yet) */
+export const WAVE_MS = SPREAD + 700;
+export function cityWave(ms) {
+  const k = Math.min(1, ms / SPREAD);
+  WAVE.value = k < 1 ? k * (2 - k) : 0;
+  RISE.value = ms < WAVE_MS ? ms : 1e6;
   view.dirty = true;
 }
 /* how far its light has spread, 0…1 */

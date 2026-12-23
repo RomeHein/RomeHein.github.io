@@ -77,7 +77,7 @@ export async function select(i, press = false) {
   // what stands on the topic's face comes up: it is all there when the cube turns
   if (press && i >= 0 && i !== HAL) pressKnob(modules[i]._knob, 6);
   chipFlash(color);
-  wave(color, i === HAL ? ["top"] : i >= 0 ? ["top", face] : ["top", "front", "left"]);
+  wave(color, i === HAL ? ["top", "front", "right", "left"] : i >= 0 ? ["top", face] : ["top", "front", "left"]);
   blinkScreenLeds(color);
   if (i < 0) {
     setLed("pink", false);
@@ -90,7 +90,11 @@ export async function select(i, press = false) {
   // 2) the cube rolls over the module's edge: the topic's own face comes up on top (HAL's: it turns right over)
   setLed("pink", true);
   if (face === "front") aiOpen();
-  if (i === HAL) stepBack(1);
+  if (i === HAL) {
+    stepBack(1);
+    // the pulse has run down the cube; as the safe comes up, it climbs to it on the sides that will show
+    sleep(900).then(() => my === seqId && wave(color, ["left", "back"]));
+  }
   await rollTo(FACE_UP[face], i === HAL ? 2000 : 1400);
   if (my !== seqId) return;
   if (face === "left") mobOn();

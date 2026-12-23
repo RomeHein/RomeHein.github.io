@@ -133,7 +133,8 @@ export function buildTraces() {
     const f = faces[k].wall;
     let h = "",
       pl = "",
-      pp = [];
+      pp = [],
+      up = [];
     PCB.faces[k].forEach(n => {
       const tp = trimVia(n.p, n.vs, n.ve);
       h += `<path class="fx-tr" d="${pathD(tp)}"/>`;
@@ -142,6 +143,7 @@ export function buildTraces() {
         const q = n.p[n.p.length - 1];
         h += `<circle class="fx-via" cx="${q[0]}" cy="${q[1]}" r="5.5"/>`;
       }
+      up.push(280 + 588 - Math.max(...n.p.map(q => q[1])));
       pp.push(Math.max(0, dist(exitPt[k](n.p[0][0]), CHIP_C) - 70 + n.p[0][1]));
       pl += `<path class="fx-pulse" d="${pathD(tp)}"/>`;
     });
@@ -149,7 +151,7 @@ export function buildTraces() {
       "beforeend",
       `<svg class="face-svg" viewBox="0 0 560 588">${h}<g class="fx-pulses">${pl}</g></svg>`,
     );
-    f.querySelectorAll(".fx-pulse").forEach((el, j) => WAVE.push({ el, d0: pp[j], face: k }));
+    f.querySelectorAll(".fx-pulse").forEach((el, j) => WAVE.push({ el, d0: pp[j], d1: up[j], face: k }));
   });
   WAVE.forEach(w => {
     w.len = w.el.getTotalLength();
@@ -158,8 +160,9 @@ export function buildTraces() {
   });
 }
 const SEG = 64;
-/* the core chip fires: a pulse runs along every track in the module's colour */
-export function wave(color, faces = null) {
+/* the core chip fires: a pulse runs along every track in the module's colour.
+   back: from the safe, under the cube, to the board */
+export function wave(color, faces = null, { back = false } = {}) {
   // (the glow is the ink's own: css/parts/board.css)
   const v = reduce ? 1e6 : 0.62; // px per ms
   WAVE.forEach(w => {
@@ -167,9 +170,9 @@ export function wave(color, faces = null) {
     w.el.getAnimations().forEach(a => a.cancel());
     w.el.style.stroke = color;
     if (reduce) return;
-    w.el.animate([{ strokeDashoffset: SEG }, { strokeDashoffset: -w.len }], {
+    w.el.animate(back ? [{ strokeDashoffset: -w.len }, { strokeDashoffset: SEG }] : [{ strokeDashoffset: SEG }, { strokeDashoffset: -w.len }], {
       duration: (w.len + SEG) / v,
-      delay: w.d0 / v,
+      delay: (back ? w.d1 : w.d0) / v,
       easing: "linear",
     });
   });

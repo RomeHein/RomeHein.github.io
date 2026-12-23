@@ -8,7 +8,7 @@ import { BGC, SEATS, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
 import { nixieWarmUp, marqueeTick } from "./tower.js";
 import { sinkCube } from "./orientation.js";
-import { cityPower, cityShadow, cityWave } from "./city.js";
+import { cityPower, cityShadow, cityWave, WAVE_MS } from "./city.js";
 
 export const INTRO = { dark: true };
 const easeBack = t => {
@@ -50,6 +50,7 @@ export function setIntro() {
   if (skipped()) return;
   $("#world").classList.add("off");
   cityPower(0);
+  cityWave(0);
   sinkCube(-HIGH);
   cityShadow(0, 0);
   riseTower(0);
@@ -65,7 +66,7 @@ export async function intro() {
   BGC.cubes.forEach((_, i) => up([0, 130, 330, 480][i], 900, t => rise(i, t)));
   up(180, 1050, riseTower);
   await wait(950);
-  // 2) the cube falls onto its pads: a wave runs through the copper, and it bounces once, barely
+  // 2) the cube falls onto its pads: a wave runs through the board, the buildings pop up on its way, and it bounces once, barely
   const fall = (from, ms, ease) =>
     tween(
       ms,
@@ -77,7 +78,7 @@ export async function intro() {
       ease,
     );
   await fall(HIGH, 620, t => t * t);
-  tween(1300, cityWave, eout);
+  tween(WAVE_MS, t => cityWave(WAVE_MS * t), t => t);
   await fall(16, 220, t => (2 * t - 1) ** 2); // (up and down again)
   await wait(120);
   // 3) the pick-and-place column (high above the view) lowers the chip onto its pads; a light pool gathers underneath

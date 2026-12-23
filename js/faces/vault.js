@@ -487,7 +487,7 @@ async function unlock() {
   VAULT.busy = false;
   VAULT.flash = 1;
   vaultPanel.update();
-  wave("#ff5a78", ["bottom", "front", "left"]);
+  wave("#ff5a78", ["front", "right", "back", "left"], { back: true });
   tween(900, t => (VAULT.flash = 1 - t));
   // the lasers go out, the ruby takes what is left of the beam, and the prism goes home
   tween(260, t => going() && RABBITS.forEach(r => (r.lit = Math.min(r.lit, 1 - t))));
