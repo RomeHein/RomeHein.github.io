@@ -11,6 +11,7 @@ import { AT, DEPTH, VIEW, cubeLight, cubeRig, faces } from "./scene.js";
 import { build, mul, steps } from "./engine/mat.js";
 import { clock } from "./engine/motion.js";
 import { eio, hurry, reduce, tween, view } from "./core.js";
+import { cityShadow } from "./city.js";
 
 /* target orientation for each state: the topic's face rolls up to the top */
 export const HOME = [1, 0, 0, 0];
@@ -47,13 +48,14 @@ const DARK = [0.29, 0.3, 0.45],
 export const onTop = k => faces[k].up;
 export let Q = HOME;
 let turning = null,
-  lift = 0; // how low the cube still is (the intro raises it)
+  lift = 0, // how low the cube is, in px of the screen (the intro raises it)
+  off = 0; // how high above its pads a roll has it, in px of the cube
 /* the cube's frame on screen; where a part of it is: mul(cubeRig.at, part.world) */
 export function applyQ(q = Q) {
   Q = q;
   const M = qMat(q);
   cubeRig.set12(
-    mul(build(steps(`translate3d(${AT.cube[0]}px, ${AT.cube[1] + lift}px, ${DEPTH.cube}px) ${VIEW}`)), [
+    mul(build(steps(`translate3d(${AT.cube[0]}px, ${AT.cube[1] + lift - off * 0.8165}px, ${DEPTH.cube}px) ${VIEW}`)), [
       M[0][0], M[1][0], M[2][0], M[0][1], M[1][1], M[2][1], M[0][2], M[1][2], M[2][2], 0, 0, 0,
     ]),
   );
@@ -139,10 +141,22 @@ function upFace(q) {
   }
   return best;
 }
+/* The cube leaves its pads just before it turns, high enough for its corners to clear the board (they reach 116 px under
+   it), and is set down as the turn ends. */
+const HIGH = 126, // px
+  LEAVE = 280, // ms: on its way up…
+  TURN = 170, // …when it starts to turn
+  LAND = 340, // on its way down…
+  AFTER = 150; // …until this long after the turn
+function raise(h) {
+  off = h;
+  cityShadow(0, Math.max(0, 1 - h / 420) ** 2);
+}
 export function rollTo(target, dur = 1400) {
   if (turning && turning.to === target) return turning.end; // it is on its way there
   if (turning) turning.stop();
   if (reduce) {
+    if (off) raise(0);
     applyQ(target);
     return Promise.resolve();
   }
@@ -153,9 +167,22 @@ export function rollTo(target, dur = 1400) {
   at = 0;
   ROLL.active = true;
   ROLL.keep = new Set([upFace(Q), upFace(target)]);
-  hurry(dur + 100);
   const from = Q,
-    my = (turning = tween(dur, t => applyQ(qSlerp(from, target, (at = t))), eio));
+    low = off, // (it may be in the air already)
+    all = TURN + dur + AFTER;
+  hurry(all + 100);
+  const my = (turning = tween(
+    all,
+    t => {
+      const ms = t * all,
+        up = Math.min(1, ms / LEAVE),
+        down = Math.max(0, (ms - all + LAND) / LAND);
+      raise((low + (HIGH - low) * up * (2 - up)) * (1 - down * down * (3 - 2 * down)));
+      at = eio(Math.min(1, Math.max(0, (ms - TURN) / dur)));
+      applyQ(qSlerp(from, target, at));
+    },
+    t => t,
+  ));
   my.to = target;
   return (my.end = my.then(done => {
     if (turning === my) {

@@ -93,7 +93,7 @@ export async function select(i, press = false) {
   if (i === HAL) {
     stepBack(1);
     // the pulse has run down the cube; as the safe comes up, it climbs to it on the sides that will show
-    sleep(900).then(() => my === seqId && wave(color, ["left", "back"]));
+    sleep(1070).then(() => my === seqId && wave(color, ["left", "back"]));
   }
   await rollTo(FACE_UP[face], i === HAL ? 2000 : 1400);
   if (my !== seqId) return;
