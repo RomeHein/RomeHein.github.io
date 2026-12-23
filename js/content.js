@@ -13,7 +13,7 @@ const PROFILE = {
     // EDIT: your real LinkedIn and email
     { id: "linkedin", label: "LinkedIn", url: "https://www.linkedin.com/in/romaincayzac/" },
     { id: "github", label: "GitHub", url: "https://github.com/RomeHein" },
-    { id: "mail", label: "Email", url: "mailto:hello@example.com" },
+    { id: "mail", label: "Email", url: "mailto:romain@aigentbird.com" },
   ],
 };
 
