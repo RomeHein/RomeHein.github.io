@@ -2,12 +2,13 @@
    INTRO — the cube rises out of the dark, then the tower; a pick-and-place
    column lowers the core chip onto its pads; everything powers up.
    ===================================================================== */
-import { $, $$, box, div, hurry, reduce, tween, view } from "./core.js";
+import { $, $$, box, div, eout, hurry, reduce, tween, view } from "./core.js";
 import { board, placeTower } from "./scene.js";
 import { BGC, SEATS, bgPulse } from "./background.js";
 import { CHIPBOX, TERM, chipFlash, typeScreen } from "./board.js";
 import { nixieWarmUp, marqueeTick } from "./tower.js";
 import { sinkCube } from "./orientation.js";
+import { cityPower } from "./city.js";
 
 export const INTRO = { dark: true };
 const easeBack = t => {
@@ -19,6 +20,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 function powerUp() {
   INTRO.dark = false;
   setTimeout(bgPulse, reduce ? 0 : 600);
+  if (!skipped()) tween(2600, cityPower, eout); // the city lights up, from the cube outwards
   // the copper lights up slowly
   const copper = $$(".board-svg, .face-svg");
   for (const s of copper) s.style.transition = "fill 1.2s";
@@ -34,6 +36,7 @@ const skipped = () => reduce || !view.renderer;
 export function setIntro() {
   if (skipped()) return;
   $("#world").classList.add("off");
+  cityPower(0);
   sinkCube(820);
   placeTower(1000);
   BGC.cubes.forEach(({ g, c }) => {

@@ -29,6 +29,7 @@ export const view = {
   dirty: true, // draw the next frame whatever happens
   fast: 0, // until when (ms) every frame of the display is wanted
   draws: 0, // frames drawn so far (tools/ reads it)
+  under: null, // what is drawn first, with a depth of its own: fn(renderer) (city.js)
   before: [], // called every frame, before the parts are updated: fn(now)
   sheets: [], // pens that draw apart first (pen.js)
   after: [], // called once a frame is drawn
@@ -52,7 +53,6 @@ export function createView(parent) {
   view.canvas = r.domElement;
   view.canvas.setAttribute("aria-hidden", "true"); // the panel says it all
   parent.appendChild(view.canvas);
-  view.scene.add(background());
   // the GPU may lose its memory (sleep, driver update): paint everything again
   view.canvas.addEventListener("webglcontextlost", e => e.preventDefault());
   view.canvas.addEventListener("webglcontextrestored", () => {
@@ -62,15 +62,15 @@ export function createView(parent) {
   return true;
 }
 /* the page's background: one triangle over the whole view */
-function background() {
+export function background(what = "pageBg()") {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const m = new THREE.Mesh(
     g,
     new THREE.ShaderMaterial({
-      uniforms: { ...SHARED, uFade: { value: new THREE.Vector2(9, 10) } },
+      uniforms: { ...SHARED, uDeep: { value: new THREE.Vector4() } },
       vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: `${PAGE} void main() { gl_FragColor = vec4(pageBg(), 1.0); }`,
+      fragmentShader: `${PAGE} void main() { gl_FragColor = vec4(${what}, 1.0); }`,
       depthTest: false,
       depthWrite: false,
     }),
@@ -137,6 +137,7 @@ function step(now) {
   SHARED.uTime.value = now / 1000;
   for (const p of view.sheets) p.paint(view.renderer);
   view.renderer.clear();
+  if (view.under) view.under(view.renderer);
   view.renderer.render(view.scene, view.camera);
   view.draws++;
   for (const fn of view.after) fn(now);

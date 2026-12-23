@@ -135,7 +135,7 @@ const probe = new Part(), // stands for a side a box has not grown
 export const stages = [];
 
 export class Stage {
-  /* `root`: the part everything hangs from; `light`: the uniforms it shares with others ({ uLight, uCam, uFade });
+  /* `root`: the part everything hangs from; `light`: the uniforms it shares with others ({ uLight, uCam, uDeep });
      `rig`: the group that moves it (view.js); `room`: the side of its textures, when it has little to show */
   constructor(name, root, light, rig, { k = 2, order = 0, room } = {}) {
     this.name = name;

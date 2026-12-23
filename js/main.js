@@ -14,6 +14,7 @@ import { fitLabels } from "./faces/kit.js";
 import { buildVault, vaultClose, vaultOpen } from "./faces/vault.js";
 import { buildRabbits } from "./faces/rabbits.js";
 import { buildBgCubes } from "./background.js";
+import { buildCity, cityTint } from "./city.js";
 import { intro, setIntro } from "./intro.js";
 import { renderPanel, switches } from "./panel.js";
 import { applyQ, bring, FACE_UP, HOME, Q, rollTo } from "./orientation.js";
@@ -51,6 +52,7 @@ export async function select(i, press = false) {
   modules.forEach((m, k) => m.classList.toggle("active", k === i));
   $$(".feed").forEach((f, k) => f.classList.toggle("active", k === i));
   switches.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+  cityTint(color);
   renderPanel(i);
   setHash(i === HAL ? -1 : i);
   const face = i === HAL ? "bottom" : FACES[i];
@@ -208,6 +210,7 @@ async function boot() {
   buildMaker();
   buildSoftware();
   buildBgCubes();
+  buildCity();
   buildRabbits();
   buildVault();
   fitAll(); // (every part gets its style here: done while the fonts are on their way)

@@ -51,6 +51,14 @@ Three faces of the cube are always turned away, with what stands on them put dow
 turn to one of them, the face is painted and its machines come up behind the cube, out of sight; they go back down once
 the face is out of sight again (`js/orientation.js`). So nothing appears or disappears in the middle of a turn.
 
+### The city
+
+What the cube stands in (`js/city.js`) is a circuit board as large as the view: chips for buildings, windows, copper with
+light running along it. It is one square tile, repeated, drawn first and apart, on a sheet the other shaders can read:
+the bottom of the cube and of the tower goes into the mist, and further down lets the city show (`sunk()`, `shaders.js`;
+how deep: `scene.js`, `uDeep`). `cityTint()` gives its light the colour of the open face, `cityPower()` switches it on
+from the cube outwards.
+
 ### The safe
 
 The cube's last face (`js/faces/vault.js`) opens when "HAL" is typed on the board's screen, once the four hidden games are

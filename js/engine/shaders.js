@@ -13,11 +13,16 @@ export const SHARED = {
   uScale: { value: 1 }, // the world's scale
   uPage: { value: new THREE.Vector4(1440, 0, 1, 0) }, // page width, how far it is scrolled…
   uTime: { value: 0 }, // seconds
+  uGlow: { value: new THREE.Vector3(0.39, 0.78, 0.86) }, // the city's light: the open face's colour (city.js)
+  uCity: { value: null }, // the city as drawn for this frame, the size of the canvas: what shows under the mist
+  uPower: { value: 1 }, // how far that light has spread from the cube (the intro switches it on)
 };
 export const PAGE = /* glsl */ `
 uniform vec4 uView, uPage;
-uniform vec2 uFade;
-uniform float uScale, uTime;
+uniform vec4 uDeep;
+uniform vec3 uGlow;
+uniform float uScale, uTime, uPower;
+uniform sampler2D uCity;
 vec2 pagePx() { return vec2(gl_FragCoord.x / uView.x, uView.y - gl_FragCoord.y / uView.x); }
 vec2 worldPx() { return (pagePx() - uView.zw) / uScale; }
 // the page: radial-gradient(1400px 900px at 30% 0%, #0b0e55 0%, #070941 45%, #03042a 100%)
@@ -26,8 +31,31 @@ vec3 pageBg() {
   vec3 a = vec3(11.0, 14.0, 85.0) / 255.0, b = vec3(7.0, 9.0, 65.0) / 255.0, c = vec3(3.0, 4.0, 42.0) / 255.0;
   return t < 0.45 ? mix(a, b, t / 0.45) : mix(b, c, clamp((t - 0.45) / 0.55, 0.0, 1.0));
 }
-// what dissolves into the background, between two heights of the world (the cube: 62 % to 93 %)
-float seen() { return 1.0 - clamp((worldPx().y / 900.0 - uFade.x) / (uFade.y - uFade.x), 0.0, 1.0); }
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float cloud(vec2 p) { // soft noise, 0…1
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+}
+float drift(vec2 w) { // the mist's banks, sliding slowly
+  return 0.62 * cloud(w * vec2(0.0065, 0.011) + vec2(0.05, 0.012) * uTime) + 0.38 * cloud(w * vec2(0.015, 0.026) - vec2(0.07, 0.02) * uTime);
+}
+// the mist's colour at a place of the world: lit from under the cube by the city
+vec3 mist(vec2 w) {
+  float near = exp(-dot((w - vec2(600.0, 930.0)) / vec2(620.0, 330.0), (w - vec2(600.0, 930.0)) / vec2(620.0, 330.0)));
+  return mix(pageBg(), vec3(0.085, 0.07, 0.33) + uGlow * 0.13, 0.25 + 0.65 * near * uPower);
+}
+// What goes down into the mist. The cube and the tower: by how deep it is in the world, from uDeep.z to uDeep.w (px under
+// the middle of what stands at uDeep.xy: its height on screen, its depth)
+vec3 sunk(vec3 c, float a) {
+  if (uDeep.w == 0.0) return c; // (what does not)
+  vec2 w = worldPx();
+  float k = (0.8165 * (w.y - uDeep.x) - 0.57735 * (2499.0 - 4999.0 * gl_FragCoord.z - uDeep.y) - uDeep.z) / (uDeep.w - uDeep.z);
+  if (k < -0.6) return c;
+  k += (drift(w) - 0.5) * 0.9 * smoothstep(-0.6, 0.3, k);
+  c = mix(c, mist(w) * a, smoothstep(0.0, 0.75, k)); // into the mist…
+  return mix(c, texelFetch(uCity, ivec2(gl_FragCoord.xy), 0).rgb * a, smoothstep(0.4, 1.15, k)); // …and under it, the city
+}
 `;
 /* premultiplied "over", drawn in the order given (three.js would sort see-through objects by itself) */
 export const OVER = {
@@ -79,7 +107,7 @@ export const boxMaterial = u =>
     fragmentShader: /* glsl */ `
       ${PAGE}
       varying vec4 vColor;
-      void main() { gl_FragColor = vec4(mix(pageBg() * vColor.a, vColor.rgb, seen()), vColor.a); }`,
+      void main() { gl_FragColor = vec4(sunk(vColor.rgb, vColor.a), vColor.a); }`,
     side: THREE.DoubleSide,
     ...OVER,
   });
@@ -138,7 +166,7 @@ export const cylMaterial = (u, pages) =>
         c.rgb *= vLum;
         c *= vAlpha;
         if (c.a < 0.004) discard;
-        gl_FragColor = vec4(mix(pageBg() * c.a, c.rgb, seen()), c.a);
+        gl_FragColor = vec4(sunk(c.rgb, c.a), c.a);
       }`,
     side: THREE.DoubleSide,
     ...OVER,
@@ -205,7 +233,7 @@ export const flatMaterial = (u, pages, soft) =>
         c.rgb = mix(c.rgb, vLit.rgb * c.a, vLit.a);
         c.rgb *= vLum;
         c *= vMisc.x;
-        c.rgb = mix(pageBg() * c.a, c.rgb, seen());
+        c.rgb = sunk(c.rgb, c.a);
         if (uSoft < 0.5) {
           if (c.a < 0.996 || vGlow > 0.5) discard;
           c.a = 1.0;
